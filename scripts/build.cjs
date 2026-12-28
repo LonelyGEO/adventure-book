@@ -26,9 +26,12 @@ if (!fs.existsSync(path.join(base, keyFile))) {
 const webKey = read(keyFile).trim();
 if (webKey.length < 20 || webKey.length > 64) throw new Error('网页调试口令长度应为 20 至 64 个字符。');
 const access = read('scripts/web-access.js').replace('__DIGEST__', hash(webKey));
+// A fresh checkout can also use its own generated code. Preserve an existing local verifier.
+const localPath = path.join(base, 'js', 'access.local.js');
+if (!fs.existsSync(localPath)) fs.writeFileSync(localPath, access, { flag: 'wx', mode: 0o600 });
 const html = read('index.html');
 const cssFiles = ['styles.css','mobile/shell.css','mobile/town.css','mobile/dungeon.css','mobile/modals.css'];
-const js = minify([read('js/data.js'), read('js/engine.js'), access, read('mobile/shell.js'),
+const js = minify([read('js/data.js'), read('js/engine.js'), read('js/transfer.js'), access, read('mobile/shell.js'),
   read('mobile/town.js'), read('js/app.js')].join('\n;\n'), 'js');
 const css = minify(cssFiles.map(read).join('\n').replaceAll('../assets/', 'assets/'), 'css');
 const release = hash(html + css + js + read('scripts/service-worker.js') + files.map(name => hash(fromDisk(name))).join('')).slice(0, 12);

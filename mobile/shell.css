@@ -36,6 +36,10 @@ body { overflow: hidden; }
 .menu-actions .btn { min-height: 46px; text-decoration: none; }
 .menu-actions .restart { color: var(--ember-deep); }
 .menu-description { margin: 14px 0 0; font-size: 14px; color: var(--ink-soft); }
+.transfer-panel { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.transfer-panel h3 { margin: 0 0 8px; color: var(--ink); font-size: 1rem; }
+.transfer-actions { display: flex; gap: 10px; }
+.transfer-actions .btn { min-height: 44px; flex: 1; font-size: .875rem; }
 @media (max-width: 1080px) {
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { background: radial-gradient(ellipse at 50% 0%, #37271a, transparent 65%), #1c1410; }

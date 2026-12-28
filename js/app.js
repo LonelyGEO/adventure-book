@@ -1170,10 +1170,18 @@
     }).join('');
     const footer = '<button type="button" class="btn btn-outline" data-action="close-modal">关闭</button>' +
       (!isTitle && state ? '<button type="button" class="btn btn-outline" data-action="go-title">回到标题</button>' : '');
+    const transfer = canLoad
+      ? '<section class="transfer-panel"><h3>换设备游玩</h3>' +
+        '<div class="transfer-actions">' +
+          (canSave ? '<button type="button" class="btn btn-outline" data-action="export-game">导出本局</button>' : '') +
+          '<button type="button" class="btn btn-outline" data-action="import-game">导入存档</button>' +
+          '<input type="file" id="save-file" accept=".json,application/json" hidden>' +
+        '</div><p class="modal-note">在镇口导出进度文件，转到新设备后再导入。文件只在本机读取。</p></section>'
+      : '';
     return modalShell(isTitle ? '读取存档' : '冒险存档',
       '<p class="modal-lead">' + esc(intro) + '</p>' +
       '<div class="slot-list">' + slotsHtml + '</div>' +
-      '<p class="modal-note">自动记录不在这五个手动存档位里。“继续上次”只会回到最新的自动记录，不能用来倒回死亡之前。</p>',
+      '<p class="modal-note">「继续上次」读取最新自动记录，不占用手动存档位，也不能回到死亡之前。</p>' + transfer,
       footer, false);
   }
 
@@ -1367,6 +1375,13 @@
         '</div><p class="menu-description">' +
           (storageOk ? '进度自动保存在当前浏览器。回到灰灯镇后，可以另外保留五份手动存档。' : '本地存储不可用，关闭网页后会丢失进度。') +
         '</p>', '', false);
+    } else if (modal.type === 'transfer') {
+      const incoming = modal.incoming;
+      html = modalShell('导入这个角色吗？',
+        '<p class="modal-lead">' + esc(saveSummary(incoming)) + ' · 第 ' + incoming.world.day + ' 天 · ' +
+        incoming.player.gold + ' 金</p><p>导入后会替换当前自动记录，五个手动存档保持不变。</p>' +
+        '<div class="modal-actions"><button type="button" class="btn btn-outline" data-action="close-modal">取消</button>' +
+        '<button type="button" class="btn btn-primary" data-action="confirm-import">导入并继续</button></div>', '', false);
     } else if (modal.type === 'overwrite' || modal.type === 'flee') {
       const flee = modal.type === 'flee';
       html = modalShell(flee ? '要撤回灰灯镇吗？' : '覆盖存档 NO.' + modal.slot + '？',
@@ -1382,7 +1397,7 @@
 
   function closeModal() {
     if (modal && modal.backTo) {
-      modal = { type: modal.backTo };
+      modal = { type: modal.backTo, titleScreen: modal.titleScreen };
       renderModal();
       return;
     }
@@ -1798,6 +1813,29 @@
         if (result) { modal = null; render(); }
         break;
       }
+      case 'export-game':
+        if (state && E.canSaveManual(state)) {
+          try { window.AdventureTransfer.download(state); }
+          catch (_) { notify('导出未完成，请检查浏览器的文件下载设置。', 'bad'); }
+        }
+        break;
+      case 'import-game':
+        if ($('save-file')) $('save-file').click();
+        break;
+      case 'confirm-import': {
+        if (!modal || modal.type !== 'transfer') break;
+        const incoming = modal.incoming;
+        if (!writeJSON(AUTO_KEY, { savedAt: Date.now(), state: incoming })) {
+          notify('浏览器无法保存，未替换当前进度。', 'bad');
+          break;
+        }
+        state = incoming;
+        modal = null;
+        $('story-panel').removeAttribute('data-screen');
+        render();
+        notify('已导入「' + state.player.name + '」的镇口进度。', 'good');
+        break;
+      }
       case 'save-slot': {
         const index = readInt(el.getAttribute('data-slot'), 1);
         const slot = getSlots()[index - 1];
@@ -1849,6 +1887,21 @@
   }
 
   function bindEvents() {
+    document.addEventListener('change', async function (event) {
+      const input = event.target;
+      if (input.id !== 'save-file' || !input.files[0] || !modal || modal.type !== 'save') return;
+      const origin = modal;
+      const file = input.files[0];
+      input.value = '';
+      try {
+        const incoming = await window.AdventureTransfer.read(file);
+        if (origin !== modal) return;
+        modal = { type: 'transfer', incoming, backTo: 'save', titleScreen: origin.titleScreen };
+        renderModal();
+      } catch (_) {
+        if (origin === modal) notify('无法读取文件。请选择从镇口导出的 JSON 存档。原进度未改变。', 'bad');
+      }
+    });
     document.addEventListener('click', handleClick);
     document.addEventListener('keydown', handleKeydown);
     window.BookUI.bind(closeModal);
