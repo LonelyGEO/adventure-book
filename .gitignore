@@ -1,0 +1,13 @@
+# Only the playable sources, build tools, documentation and tests are tracked.
+*.zip
+*.log
+*.local.*
+*.private.*
+.env*
+node_modules/
+qa-local/
+dist/
+test-results/
+playwright-report/
+Thumbs.db
+.DS_Store
