@@ -1,0 +1,364 @@
+/* 只调整地下城的故事页。所有场景沿用同一张可滚动的纸页。 */
+@media (max-width: 1080px) {
+  /* 地图完整显示九个位置。避免长地名把最后一两个节点挤到下一行。 */
+  .trail {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    row-gap: 10px;
+    margin: 14px 0 12px;
+    padding: 13px 5px 10px;
+  }
+  .trail-node { gap: 5px; min-width: 0; padding: 0 3px; }
+  .trail-node:not(:first-child)::before, .trail-node:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    display: block;
+    top: 12px;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: var(--line-strong);
+  }
+  .trail-node:not(:first-child)::before { right: calc(50% + 18px); }
+  .trail-node:not(:last-child)::after { left: calc(50% + 18px); }
+  .trail-node.is-done::after, .trail-node.is-done + .trail-node::before { background: var(--moss); }
+  .trail-dot { font-size: 12px; }
+  .trail-label { color: var(--ink-soft); font-size: 12px; text-wrap: balance; }
+  .trail-node.is-unknown .trail-dot { color: var(--ink-soft); font-size: 12px; }
+  .trail-node.is-unknown .trail-label { opacity: 1; color: var(--ink-soft); }
+  .trail-node.is-done .trail-dot {
+    border-color: rgba(79, 115, 100, .35);
+    color: #406955;
+    background: rgba(79, 115, 100, .15);
+  }
+  .trail .is-current .trail-dot {
+    color: var(--paper-high);
+    border: 1px solid var(--ember-deep);
+    background: var(--ember);
+  }
+  .trail .is-current .trail-label { color: var(--ember-deep); }
+
+  #story-panel:is([data-screen="camp"], [data-screen="dead"]) .room-stats,
+  .explore-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    color: var(--ink-soft);
+    line-height: 1.5;
+  }
+  #story-panel:is([data-screen="camp"], [data-screen="dead"]) .room-stats {
+    margin-top: 14px;
+    padding-block: 8px;
+    border-block: 1px solid var(--line);
+  }
+  #story-panel:is([data-screen="camp"], [data-screen="dead"]) .room-stats div + div,
+  .explore-stats > span + span { border-left: 1px solid var(--line); }
+  #story-panel:is([data-screen="camp"], [data-screen="dead"]) .room-stats div,
+  .explore-stats > span {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    gap: 2px;
+    text-align: center;
+  }
+  #story-panel:is([data-screen="camp"], [data-screen="dead"]) .room-stats span {
+    font-size: 12px;
+    letter-spacing: .04em;
+  }
+  .explore-stats strong { font-size: 14px; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .action-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 9px;
+  }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .action-row .btn {
+    min-width: 0;
+    width: 100%;
+    padding: 10px 6px;
+    border-radius: 13px;
+    text-wrap: balance;
+  }
+  #story-panel[data-screen="explore"] .action-row .btn-primary {
+    flex-direction: column;
+    gap: 3px;
+  }
+  #story-panel[data-screen="explore"] .btn-primary small { font-size: 12px; font-weight: 400; }
+  #story-panel[data-screen="camp"] .action-stack {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 9px;
+    margin-top: 14px;
+  }
+  #story-panel[data-screen="camp"] .btn-with-note { padding: 11px 14px; }
+  #story-panel[data-screen="camp"] .btn-with-note small { color: var(--ink-soft); opacity: 1; }
+
+  /* 事件与检定 */
+  .choice-list { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 14px; }
+  .choice { min-width: 0; gap: 5px; padding: 12px 14px; }
+  .choice-main { align-items: baseline; gap: 8px; }
+  .choice-title { text-wrap: balance; }
+  .choice-tone { padding: 2px 8px; font-size: 12px; }
+  .choice-detail { gap: 5px 9px; color: var(--ink-soft); font-size: 13px; }
+  .choice-roll { padding: 1px 8px; }
+  .choice-roll-muted { color: var(--ink-soft); }
+  .choice-warning, .choice-requirement { font-size: 13px; }
+  .choice.is-unavailable { opacity: .76; border-style: dashed; }
+  .choice:not(:disabled):active {
+    border-color: var(--ember);
+    background: rgba(199, 161, 92, .2);
+  }
+  .forced-note, .choice-made, .no-check { margin-bottom: 12px; padding: 8px 12px; }
+  .check-card { margin-bottom: 12px; padding: 12px; }
+  .check-card-head { gap: 10px; }
+  .check-kicker, .check-bonus, .no-check { color: var(--ink-soft); font-size: 13px; }
+  .check-total { flex-shrink: 0; }
+  .check-total span { font-size: 36px; }
+  .check-total small { font-size: 12px; }
+  .check-dice-row { margin: 10px 0; gap: 5px; }
+  .die-lg { width: 30px; height: 30px; }
+  .band-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .band-cell { gap: 1px; padding: 5px 2px; }
+  .band-cell .band-label { color: var(--ink-soft); font-size: 12px; }
+  .band-cell.is-active { border-color: var(--ember); }
+  .effect-list { gap: 4px; margin-top: 12px; }
+  .effect-list li { font-size: 14px; }
+
+  /* 战斗。先读双方状态，再行动、看摘要和完整判定。每回合只在操作区下方追加记录。 */
+  #story-panel[data-screen="combat"] .scene-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .duel-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 16px;
+    align-items: end;
+    margin: 0;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: rgba(255, 252, 243, .36);
+  }
+  .duel-card, .enemy-card, .enemy-head { display: contents; }
+  .duel-label, .enemy-name {
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: .02em;
+    overflow-wrap: anywhere;
+  }
+  .duel-label { grid-area: 1 / 1; word-break: break-all; }
+  .enemy-head > div:first-child {
+    display: flex;
+    grid-area: 1 / 2;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+  }
+  .enemy-rank { margin: 0; font-size: 12px; letter-spacing: .04em; line-height: 1.3; }
+  .duel-hp { grid-area: 2 / 1; flex-wrap: wrap; gap: 3px 5px; margin: 0; }
+  .duel-hp span { color: var(--ink-soft); font-size: 13px; }
+  .duel-hp strong, .enemy-hp-text {
+    font-family: var(--sans);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+  }
+  .duel-hp strong { color: #385a4c; }
+  .enemy-hp-text { grid-area: 2 / 2; color: var(--ember-deep); white-space: normal; }
+  .duel-grid .bar-hp { grid-area: 3 / 1; }
+  .duel-grid .bar-hp span { background: linear-gradient(90deg, #385a4c, #698f75); }
+  .duel-grid .bar-enemy { grid-area: 3 / 2; }
+  .enemy-meta, .enemy-intro { grid-column: 1 / -1; margin: 0; color: var(--ink-soft); }
+  .enemy-meta { margin-top: 4px; font-size: 12px; }
+  .enemy-intro { font-size: 14px; line-height: 1.55; text-wrap: pretty; }
+  #story-panel[data-screen="combat"] .action-row {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    order: 1;
+    margin: 10px 0 0;
+  }
+  #story-panel[data-screen="combat"] .action-row .btn:only-child { grid-column: 1 / -1; }
+  #story-panel[data-screen="combat"] .note { order: 3; margin-top: 6px; }
+  .round-card { display: contents; }
+  .round-head {
+    order: 2;
+    gap: 3px 8px;
+    margin: 10px 0 0;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(100, 76, 48, .08);
+  }
+  .round-number { color: var(--ember-deep); font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+  .round-hp { color: var(--ink); font-size: 13px; }
+  .attack-block { order: 4; min-width: 0; padding: 14px 0; overflow-wrap: anywhere; }
+  .attack-head { gap: 8px; }
+  .attack-route { font-size: 15px; }
+  .attack-badge { flex-shrink: 0; font-size: 12px; }
+  .attack-line { font-size: 13px; }
+  .attack-condition { margin-top: 2px; padding-left: 0; }
+  .roll-inline { max-width: 100%; }
+  .die-chip { font-size: 12px; }
+  .line-label, .condition, .roll-math, .attack-total span, .vs {
+    color: var(--ink-soft);
+    font-size: 12px;
+  }
+  .roll-math b { font-size: 13px; }
+}
+
+@media (max-width: 640px) {
+  .trail { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .trail-node:nth-child(3n)::after, .trail-node:nth-child(3n+1)::before { display: none; }
+  .choice { padding: 10px 11px; }
+  .duel-grid { gap: 4px 12px; padding: 10px; }
+}
+
+/* 给刘海和底部手势区留余量。先看剧情和地图，重复规则放在操作之后。 */
+@media (max-width: 640px) and (max-height: 870px) {
+  #story-panel:is([data-screen="explore"], [data-screen="camp"]) .scene-body {
+    display: flex;
+    flex-direction: column;
+  }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"]) .prose { display: contents; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"]) .prose .lead { margin: 0; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"]) .prose p:not(.lead) {
+    order: 1;
+    margin: 12px 0 0;
+    color: var(--ink-soft);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"]) .scene-body > .note { order: 2; }
+}
+
+@media (max-width: 640px) and (max-height: 780px) {
+  #story-panel[data-screen="explore"] .trail {
+    margin: 10px 0;
+    padding: 9px 4px;
+    gap: 8px 2px;
+  }
+  .trail-node { flex-direction: row; justify-content: center; gap: 5px; padding: 0; }
+  .trail-node:not(:last-child)::after, .trail-node:not(:first-child)::before { display: none; }
+  .trail-dot { flex-shrink: 0; }
+  .trail-label { max-width: 6em; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"]) .action-row { margin-top: 10px; }
+}
+
+/* 短竖屏把标签移到章节名右侧，给路线和选项留出空间。 */
+@media (max-width: 529px) and (max-height: 670px) {
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .scene-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 6px;
+  }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .scene-head-row { display: contents; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .scene-tags { grid-area: 1 / 2; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .scene-title,
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .scene-sub { grid-column: 1 / -1; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .eyebrow { margin: 0; letter-spacing: .08em; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"], [data-screen="event"]) .scene-sub {
+    margin: 0;
+    font-size: 14px;
+    letter-spacing: 0;
+  }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"], [data-screen="event"]) .rule-line {
+    margin: 7px 0 8px;
+  }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"]) .prose .lead { line-height: 1.6; }
+  #story-panel[data-screen="camp"] .action-stack { margin-top: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #story-panel[data-screen="camp"] .btn-with-note {
+    justify-content: space-between;
+    padding: 9px;
+    text-wrap: balance;
+    letter-spacing: 0;
+  }
+  #story-panel[data-screen="camp"] .btn-with-note span { font-size: 14px; }
+  .choice-warning { order: -1; }
+}
+
+/* 手机横放时，战斗指令和血量并排。保留纵向滚动以便查阅完整战报。 */
+@media (min-width: 530px) and (max-width: 1080px) and (max-height: 520px) {
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="event"], [data-screen="result"], [data-screen="combat"]) .scene-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 3px 10px;
+    align-items: baseline;
+  }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="event"], [data-screen="result"], [data-screen="combat"]) .eyebrow { margin: 0; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="event"], [data-screen="result"], [data-screen="combat"]) .scene-head-row { grid-column: 1 / -1; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="event"], [data-screen="result"], [data-screen="combat"]) .scene-sub {
+    grid-area: 1 / 2;
+    margin: 0;
+    font-size: 14px;
+    text-align: right;
+  }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="event"], [data-screen="result"], [data-screen="combat"]) .rule-line { margin: 7px 0 9px; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"], [data-screen="result"], [data-screen="dead"]) .scene-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: 14px;
+  }
+  #story-panel:is([data-screen="combat"], [data-screen="explore"]) .scene-body {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  #story-panel[data-screen="combat"] .duel-grid,
+  #story-panel[data-screen="explore"] .trail {
+    grid-area: 1 / 1 / 3 / 2;
+    margin: 0;
+  }
+  #story-panel[data-screen="explore"] .trail { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .trail-node:nth-child(3n)::after, .trail-node:nth-child(3n+1)::before { display: none; }
+  #story-panel[data-screen="explore"] .prose { display: block; grid-column: 1 / -1; margin-top: 12px; }
+  #story-panel[data-screen="explore"] .explore-stats { grid-area: 1 / 2; }
+  #story-panel:is([data-screen="explore"],[data-screen="camp"],[data-screen="combat"],[data-screen="dead"]) .action-row { grid-area: 2 / 2; margin-top: 8px; }
+  #story-panel:is([data-screen="explore"],[data-screen="camp"]) .action-row .btn { padding-inline: 4px; font-size: 14px; letter-spacing: 0; }
+  #story-panel[data-screen="combat"] :is(.danger-note, .effect-list) { grid-area: 1 / 2; margin: 0; }
+  #story-panel[data-screen="combat"][data-phase="fighting"] .action-row { grid-area: 1 / 2; margin-top: 0; }
+  #story-panel[data-screen="combat"] .round-head { grid-column: 1 / -1; }
+  #story-panel[data-phase="fighting"] .round-head { grid-area: 2 / 2; }
+  #story-panel:is([data-screen="combat"], [data-screen="explore"], [data-screen="camp"], [data-screen="dead"]) .note,
+  #story-panel[data-screen="combat"] .attack-block { grid-column: 1 / -1; }
+  #story-panel[data-screen="camp"] .prose { display: contents; }
+  #story-panel[data-screen="camp"] .prose .lead { grid-area: 1 / 1; margin: 0; line-height: 1.6; }
+  #story-panel[data-screen="camp"] .prose p:not(.lead) { grid-column: 1 / -1; margin-top: 12px; }
+  #story-panel[data-screen="camp"] .room-stats { grid-area: 2 / 1; margin-top: 6px; }
+  #story-panel[data-screen="camp"] .action-stack { grid-area: 1 / 2; margin-top: 0; gap: 6px; }
+  #story-panel[data-screen="camp"] .btn-with-note { gap: 2px; padding: 7px 9px; }
+  #story-panel[data-screen="dead"] .prose { grid-area: 1 / 1 / 3 / 2; }
+  #story-panel[data-screen="dead"] .room-stats { grid-area: 1 / 2; margin: 0; }
+  #story-panel[data-screen="dead"] .action-row .btn { padding: 8px; font-size: 14px; letter-spacing: 0; }
+  #story-panel[data-screen="result"] :is(.choice-made, .forced-note) { grid-area: 1 / 1; margin: 0; }
+  #story-panel[data-screen="result"] :is(.check-card, .no-check) { grid-area: 2 / 1 / 5 / 2; margin: 8px 0 0; }
+  #story-panel[data-screen="result"] .prose { grid-area: 1 / 2; }
+  #story-panel[data-screen="result"] :is(.effect-list, .danger-note, .action-row) { grid-column: 2; margin-top: 8px; }
+  .choice-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+}
+
+@media (max-width: 360px) {
+  .trail-node { gap: 4px; }
+  .check-card { padding: 9px; }
+  .band-grid { gap: 3px; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"]) .action-row .btn {
+    font-size: 14px;
+    letter-spacing: .01em;
+  }
+}
+
+@media (max-width: 360px) and (max-height: 600px) {
+  #story-panel[data-screen="explore"] .scene-title { font-size: 1.5rem; letter-spacing: .025em; }
+  #story-panel[data-screen="explore"] .trail { row-gap: 6px; margin-block: 7px; padding-block: 7px; }
+  .trail-label { line-height: 1.3; }
+  #story-panel[data-screen="explore"] .action-row .btn { padding-block: 8px; }
+}
+
+@media (hover: none) and (max-width: 1080px) {
+  .choice:hover:not(:active) {
+    transform: none;
+    background: rgba(255, 252, 243, .35);
+    border-color: var(--line);
+  }
+}

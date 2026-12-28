@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "冒险之书 · 灰灯镇纪事",
+  "short_name": "冒险之书",
+  "description": "掷骰抉择，接取委托，探索三座地下城。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1c1410",
+  "theme_color": "#201711",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

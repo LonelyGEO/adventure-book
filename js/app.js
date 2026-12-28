@@ -112,6 +112,8 @@
   function notify(message, tone) {
     const root = $('toast-root');
     if (!root) return;
+    // A burst of actions should not obscure the next control.
+    if (window.matchMedia('(max-width: 1080px)').matches) root.textContent = '';
     const el = document.createElement('div');
     el.className = 'toast toast-' + (tone || 'neutral');
     el.textContent = message;
@@ -142,7 +144,7 @@
     } else if (auto) {
       meta = '自动记录：' + saveSummary(auto.state) + ' · ' + formatTime(auto.savedAt);
     } else {
-      meta = '还没有自动记录。点击开始，新的冒险会从这里落笔。';
+      meta = '进度自动保存在当前浏览器';
     }
     $('title-meta').textContent = meta;
   }
@@ -345,7 +347,7 @@
         '<div><span>已通过试炼</span><strong>' + cleared + ' / ' + choices.length + '</strong></div>' +
       '</div>' +
       '<div class="action-grid town-actions">' +
-        '<button type="button" class="btn btn-primary btn-large" data-action="open-dungeon">选择地下城 <span class="btn-arrow">→</span></button>' +
+        '<button type="button" class="btn btn-primary btn-large" data-action="open-dungeon">选择地下城</button>' +
         '<button type="button" class="btn btn-outline btn-large" data-action="open-guild">冒险公会' +
           (readyQuests ? '<span class="badge badge-ready">待提交</span>' : (activeQuests ? '<span class="badge">' + activeQuests + '</span>' : '')) + '</button>' +
         '<button type="button" class="btn btn-outline btn-large" data-action="open-smith">铁匠铺</button>' +
@@ -894,7 +896,8 @@
       const canFlee = c.round >= 2;
       actionHtml = '<div class="action-row">' +
         '<button type="button" class="btn btn-primary btn-large" data-action="attack">挥剑攻击</button>' +
-        (canFlee ? '<button type="button" class="btn btn-outline btn-large" data-action="flee-combat" title="随机丢失行囊中一半物品和一半金币（向上取整），直接回到灰灯镇">逃跑</button>' : '') +
+        '<button type="button" class="btn btn-outline btn-large" data-action="flee-combat"' + (canFlee ? '' : ' disabled') +
+          ' title="第三回合起可逃跑。随机丢失行囊中一半物品和一半金币（向上取整），直接回到灰灯镇">逃跑</button>' +
         '</div>' +
         (canFlee
           ? '<p class="note">已经经过两个回合。现在可以逃跑：随机丢失行囊中一半物品和一半金币（都向上取整），直接回到灰灯镇。</p>'
@@ -1130,7 +1133,11 @@
           '<div class="manage-inventory">' + inventoryHtml + '</div>' +
         '</section>' +
       '</div>';
-    return modalShell('角色与行囊', body, '<button type="button" class="btn btn-outline" data-action="close-modal">收起</button>', true);
+    const links = ['属性', '装备', '行囊'].map(function (label, index) {
+      return '<button type="button" data-action="jump-section" data-section="' + index + '">' + label + '</button>';
+    }).join('');
+    return modalShell('角色与行囊', body, '<nav class="manage-links" aria-label="角色分区">' + links +
+      '</nav><button type="button" class="btn btn-outline" data-action="close-modal">收起</button>', true);
   }
 
   function renderSaveModal() {
@@ -1178,8 +1185,8 @@
       '<section class="help-section"><h3>心境</h3><p>心境 0–100，共五档：0–39 畏惧、40–49 保守、50–59 谨慎、60–79 激进、80–100 鲁莽。鲁莽会把“回避”选项强制改成“冒险”，畏惧会把“冒险”强制改成“回避”；中间三档不强制。心境不改变掷骰结果，战斗中的强制暂未启用。</p></section>' +
       '<section class="help-section"><h3>战斗</h3><p>先判定命中：双方各掷敏捷，守方结果 ≥ 攻方结果 × 2 就未命中。命中后算伤害：max(0, 力量结果 − 耐力结果)，再经过技能修正（当前按无技能计算），再判定暴击：攻方敏捷 ≥ 守方耐力 × 2，则伤害 ×2。战士的战斗补正：力量 ×2、耐力 ×1.5；其他属性补正 ×1，且补正只在战斗判定中使用。一般怪物、精英怪物与头目分别拥有 1、2、3 项属性补正。战斗经过两个回合后，从第 3 回合起可以逃跑；逃跑会随机丢失行囊中一半物品（按总件数向上取整）和一半金币（向上取整），直接回到灰灯镇并结束本次地下城行程，已装备的物品不会丢失。</p></section>' +
       '<section class="help-section"><h3>装备、铁匠、商店与旅店</h3><p>装备栏共五个，不限制装备类型：五个空栏位依次接收任意装备，可以同时装备多把剑或多套盔甲。装备只增加属性点，不直接提供伤害或暴击特效。耐力装备会临时提高最大 HP：在安全区换装时当前 HP 同步增加，在其他区域只按新上限截断。铁匠可以用两件加成数值相同的装备合成一件提升 1 点加成的装备，最高 +10；属性相同则保持该属性，属性不同则从六种属性中随机生成；装备类型跟随第一件。商店货物每天刷新，一星出售 +1/+2 装备，二星 +3，三星 +4；同一种装备可以重复购买。买价和卖价都受魅力影响，基础卖价是基础买价的一半。旅店可以连续休息，每次花 5 金币并推进一天，回满 HP、改变心境，直到金币不足；营地每次到访只能调整一次心境。</p></section>' +
-      '<section class="help-section"><h3>存档与重开</h3><p>手动存读档只在灰灯镇；五个手动存档位以外，还有一条只用于防丢档的自动记录。v0.2 存档会在读取时自动换算经验并继续使用，更早的旧版记录不互通。想彻底重来，可以使用画面右下角的「重新开始」；它只会重置自动记录，不影响五个手动存档。冒险者倒下后可以读取一份灰灯镇的手动存档，或者重新开始。</p></section>';
-    const bodyWithDev = body + '<section class="help-section"><h3>开发者模式</h3><p>顶栏的「开发者」按钮可用密码打开调试面板：可调整经验、等级、属性，添加或移除装备，直达任意地下城楼层，或指定任意怪物开始测试战。开发者改动会直接写进当前自动记录，建议先手动存档。</p></section>';
+      '<section class="help-section"><h3>存档与重开</h3><p>手动存读档只在灰灯镇；五个手动存档位以外，还有一条只用于防丢档的自动记录。v0.2 存档会在读取时自动换算经验并继续使用，更早的旧版记录不互通。在手机上点「更多」里的「重新开始」，电脑上用右下角的同名按钮。重开会重置自动记录，保留五个手动存档。冒险者倒下后可以读取一份灰灯镇的手动存档，或者重新开始。</p></section>';
+    const bodyWithDev = body + '<section class="help-section"><h3>开发者模式</h3><p>手机点「更多」里的「开发者模式」，电脑点顶栏「开发者」。输入口令可调整经验、等级、属性，添加或移除装备，直达任意地下城楼层，或指定任意怪物开始测试战。开发者改动会直接写进当前自动记录，建议先手动存档。</p></section>';
     return modalShell('规则摘要', bodyWithDev, '<button type="button" class="btn btn-outline" data-action="close-modal">知道了</button>', true);
   }
 
@@ -1227,7 +1234,7 @@
     const body = '<div class="rename-row">' +
         '<label class="rename-label" for="rename-input">冒险者的名字</label>' +
         '<input id="rename-input" class="rename-input" type="text" maxlength="12" value="' + esc(current) +
-          '" autocomplete="off" spellcheck="false" autofocus>' +
+          '" autocomplete="off" spellcheck="false" enterkeyhint="done" autofocus>' +
       '</div>' +
       '<p class="modal-note">1 到 12 个字符。改名会同步进之后的手动存档和自动记录。</p>';
     return modalShell('修改名字', body,
@@ -1239,7 +1246,7 @@
     if (!devUnlocked) {
       const body = '<p class="modal-lead">开发者模式需要密码。解锁后可以调整经验、等级、属性，添加或移除装备，直接进入任意地下城楼层，或指定任意怪物开始测试战斗。</p>' +
         '<div class="dev-pass-row"><label for="dev-password">开发者密码</label>' +
-          '<input id="dev-password" class="dev-input" type="password" maxlength="20" autocomplete="off">' +
+          '<input id="dev-password" class="dev-input" type="password" maxlength="64" enterkeyhint="done" autocomplete="off">' +
         '</div>' +
         '<p class="modal-note">开发者模式会直接修改当前自动记录，建议先手动存档。</p>';
       return modalShell('开发者模式', body,
@@ -1252,8 +1259,8 @@
     const attrOptions = D.ATTRIBUTES.map(function (a) {
       return '<option value="' + a.key + '">' + esc(a.name) + '</option>';
     }).join('');
-    const slotOptions = Object.keys(D.EQUIP_SLOTS).map(function (slot) {
-      return '<option value="' + slot + '">' + esc(D.EQUIP_SLOTS[slot].label) + '</option>';
+    const slotOptions = Object.keys(D.GEAR_SLOT_LABELS).map(function (slot) {
+      return '<option value="' + slot + '">' + esc(D.GEAR_SLOT_LABELS[slot]) + '</option>';
     }).join('');
     const enemyOptions = Object.keys(D.ENEMIES).map(function (id) {
       const e = D.ENEMIES[id];
@@ -1333,9 +1340,8 @@
   }
 
   function renderModal() {
-    const root = $('modal-root');
     if (!modal) {
-      root.innerHTML = '';
+      window.BookUI.dialog('', '');
       return;
     }
     let html = '';
@@ -1346,11 +1352,36 @@
     else if (modal.type === 'dungeon') html = renderDungeonModal();
     else if (modal.type === 'rename') html = renderRenameModal();
     else if (modal.type === 'dev') html = renderDevModal();
-    root.innerHTML = html;
+    else if (modal.type === 'status' || modal.type === 'journal') {
+      const status = modal.type === 'status';
+      html = modalShell(status ? '角色状态' : '掷骰与旅程',
+        '<div class="panel-dark pocket-detail">' + (status ? renderCharacterPanel() : renderSidePanel()) + '</div>', '', false);
+    } else if (modal.type === 'menu') {
+      html = modalShell('冒险菜单',
+        '<div class="menu-actions">' +
+          '<button type="button" class="btn btn-outline" data-action="open-status">角色状态</button>' +
+          (document.documentElement.dataset.web ? '<a class="btn btn-outline" href="offline.html" download="冒险之书-离线版.html">下载单文件离线版</a>' : '') +
+          '<button type="button" class="btn btn-outline" data-action="open-dev">开发者模式</button>' +
+          '<button type="button" class="btn btn-outline" data-action="go-title">回到标题</button>' +
+          '<button type="button" class="btn btn-outline restart" data-action="restart-game">重新开始</button>' +
+        '</div><p class="menu-description">' +
+          (storageOk ? '进度自动保存在当前浏览器。回到灰灯镇后，可以另外保留五份手动存档。' : '本地存储不可用，关闭网页后会丢失进度。') +
+        '</p>', '', false);
+    } else if (modal.type === 'overwrite' || modal.type === 'flee') {
+      const flee = modal.type === 'flee';
+      html = modalShell(flee ? '要撤回灰灯镇吗？' : '覆盖存档 NO.' + modal.slot + '？',
+        '<p class="modal-lead">' + (flee
+          ? '逃跑会损失一半金币和行囊中一半的物品，数量向上取整。身上的装备会保留。'
+          : esc(modal.summary) + '。覆盖后无法恢复原来的进度。') + '</p>' +
+        '<div class="modal-actions"><button type="button" class="btn btn-outline" data-action="close-modal">取消</button>' +
+        '<button type="button" class="btn btn-primary" data-action="' + (flee ? 'confirm-flee' : 'confirm-overwrite') + '">' +
+          (flee ? '确认逃跑' : '确认覆盖') + '</button></div>', '', false);
+    }
+    window.BookUI.dialog(modal.type, html);
   }
 
   function closeModal() {
-    if (modal && modal.type === 'rename' && modal.backTo) {
+    if (modal && modal.backTo) {
       modal = { type: modal.backTo };
       renderModal();
       return;
@@ -1364,6 +1395,9 @@
    * ------------------------------------------------------------------ */
   function render() {
     if (!state) {
+      $('story-panel').removeAttribute('data-screen');
+      $('toast-root').textContent = '';
+      forgeSelection = { first: '', second: '' };
       $('title-screen').classList.remove('is-hidden');
       $('app').classList.add('is-hidden');
       renderTitle();
@@ -1376,11 +1410,23 @@
     const goldValue = $('top-gold-value');
     if (goldValue) goldValue.textContent = state.player.gold;
     $('character-panel').innerHTML = renderCharacterPanel();
-    $('story-panel').innerHTML = renderScene();
-    $('side-panel').innerHTML = renderSidePanel();
-    renderModal();
     const story = $('story-panel');
-    if (story) {
+    const previousTop = story.scrollTop;
+    const sameScene = story.dataset.screen === state.screen;
+    if (!sameScene) {
+      $('toast-root').textContent = '';
+      forgeSelection = { first: '', second: '' };
+    }
+    story.dataset.screen = state.screen;
+    story.dataset.phase = state.combat ? state.combat.phase : '';
+    story.innerHTML = renderScene();
+    window.AdventureTown.render(story);
+    $('side-panel').innerHTML = renderSidePanel();
+    window.BookUI.status(state.player, E.maxHp(state.player), E.moodLabel(state.player.mood));
+    renderModal();
+    if (window.matchMedia('(max-width: 1080px)').matches) {
+      story.scrollTop = sameScene ? previousTop : 0;
+    } else {
       story.scrollTop = 0;
       const actionRow = story.querySelector('.action-row');
       if (actionRow) {
@@ -1464,10 +1510,8 @@
     renderModal();
   }
   function goTitle() {
-    if (state) saveAuto();
     state = null;
     modal = null;
-    $('modal-root').innerHTML = '';
     render();
   }
   function perform(fn, okMessage) {
@@ -1496,7 +1540,7 @@
       case 'continue-auto': {
         const auto = getAuto();
         if (!auto) { notify('没有可继续的自动记录。', 'bad'); renderTitle(); return; }
-        state = auto.state; modal = null; hideTitle(); saveAuto(); render();
+        state = auto.state; modal = null; hideTitle(); render();
         break;
       }
       case 'new-game': requestNewGame(); break;
@@ -1505,6 +1549,10 @@
       case 'open-title-load': modal = { type: 'save', titleScreen: true }; renderModal(); break;
       case 'open-save': modal = { type: 'save', titleScreen: false }; renderModal(); break;
       case 'open-help': modal = { type: 'help' }; renderModal(); break;
+      case 'open-menu': modal = { type: 'menu' }; renderModal(); break;
+      case 'open-status': modal = { type: 'status' }; renderModal(); break;
+      case 'open-journal': modal = { type: 'journal' }; renderModal(); break;
+      case 'jump-section': window.BookUI.jump(readInt(el.dataset.section)); break;
       case 'open-character': modal = { type: 'character' }; renderModal(); break;
       case 'open-dev': modal = { type: 'dev' }; renderModal(); break;
       case 'close-modal': closeModal(); break;
@@ -1516,7 +1564,7 @@
       case 'open-guild': perform(function () { return E.openGuild(state); }); break;
       case 'open-smith': perform(function () { return E.openSmith(state); }); break;
       case 'open-rename':
-        modal = { type: 'rename', backTo: modal && modal.type === 'character' ? 'character' : null };
+        modal = { type: 'rename', backTo: modal ? modal.type : null };
         renderModal();
         break;
       case 'rename-confirm': {
@@ -1622,6 +1670,12 @@
       case 'continue-result': perform(function () { return E.continueResult(state); }); break;
       case 'attack': perform(function () { return E.attack(state); }); break;
       case 'flee-combat':
+        modal = { type: 'flee' };
+        renderModal();
+        break;
+      case 'confirm-flee':
+        if (!modal || modal.type !== 'flee') break;
+        modal = null;
         perform(function () { return E.fleeCombat(state); }, function (res) {
           return res && res.message ? res.message : '你逃回了灰灯镇。';
         });
@@ -1664,7 +1718,10 @@
       case 'dev-unlock': {
         const input = $('dev-password');
         const password = input ? input.value : '';
-        if (!window.verifyGameCode || !await window.verifyGameCode(password)) { notify('密码不对。', 'bad'); break; }
+        const pending = modal;
+        const valid = window.verifyGameCode && await window.verifyGameCode(password.trim());
+        if (pending !== modal) break;
+        if (!valid) { notify('口令不正确。请核对当前版本的开发者口令。', 'bad'); break; }
         devUnlocked = true;
         try { window.localStorage.setItem(DEV_UNLOCK_KEY, '1'); } catch (err) { /* storage 不可用时仅本次解锁 */ }
         modal = { type: 'dev' };
@@ -1743,6 +1800,19 @@
       }
       case 'save-slot': {
         const index = readInt(el.getAttribute('data-slot'), 1);
+        const slot = getSlots()[index - 1];
+        if (slot.empty) saveToSlot(index);
+        else {
+          modal = { type: 'overwrite', slot: index, summary: saveSummary(slot.state), backTo: 'save' };
+          renderModal();
+        }
+        break;
+      }
+      case 'confirm-overwrite': {
+        if (!modal || modal.type !== 'overwrite') break;
+        const index = modal.slot;
+        modal = { type: 'save' };
+        renderModal();
         saveToSlot(index);
         break;
       }
@@ -1768,7 +1838,12 @@
   }
 
   function handleKeydown(event) {
-    if (event.key === 'Escape' && modal) {
+    if (event.isComposing || !modal) return;
+    if (event.key === 'Enter' && (event.target.id === 'rename-input' || event.target.id === 'dev-password')) {
+      event.preventDefault();
+      handleAction(modal.type === 'rename' ? 'rename-confirm' : 'dev-unlock', event.target);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
       closeModal();
     }
   }
@@ -1776,7 +1851,13 @@
   function bindEvents() {
     document.addEventListener('click', handleClick);
     document.addEventListener('keydown', handleKeydown);
-    window.addEventListener('beforeunload', function () { if (state) saveAuto(); });
+    window.BookUI.bind(closeModal);
+    // Actions save synchronously. A stale tab must never write its older game when it closes.
+    window.addEventListener('storage', function (event) {
+      if (event.key !== AUTO_KEY) return;
+      if (!state) renderTitle();
+      else notify('另一个标签页更新了进度。回到标题，点「继续上次」可读取新记录。');
+    });
   }
 
   function boot() {

@@ -1,0 +1,347 @@
+/* 角色页的分区跳转只在单屏布局或矮窗口里使用。 */
+#modal-root .manage-links { display: none; }
+
+@media (max-width: 1080px), (max-height: 520px) {
+  /* 软键盘弹出时，JS 会把可见视口的高度和偏移传给遮罩。 */
+  #modal-root .modal-backdrop {
+    --margin: clamp(7px, 2vw, 20px);
+    --gutter: clamp(12px, 4vw, 26px);
+    --ink-faint: #705e4b;
+    top: var(--modal-top, 0px);
+    bottom: auto;
+    height: 100vh;
+    height: var(--modal-height, 100dvh);
+    padding: max(var(--margin), env(safe-area-inset-top, 0px))
+             max(var(--margin), env(safe-area-inset-right, 0px))
+             max(var(--margin), env(safe-area-inset-bottom, 0px))
+             max(var(--margin), env(safe-area-inset-left, 0px));
+    overscroll-behavior: contain;
+    background: rgba(14, 9, 6, .76);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+  }
+  #modal-root .modal {
+    min-width: 0;
+    max-height: min(100%, 960px);
+    border-radius: 16px;
+    overflow-wrap: anywhere;
+  }
+  #modal-root .modal-head {
+    align-items: center;
+    padding: 12px var(--gutter);
+    gap: 10px;
+    border-color: var(--line);
+  }
+  #modal-root .modal-title {
+    margin-top: 2px;
+    font-size: clamp(23px, 6vw, 28px);
+    line-height: 1.2;
+  }
+  #modal-root .modal-close {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    font-size: 26px;
+    color: var(--ink-soft);
+  }
+  #modal-root .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 14px var(--gutter);
+    overscroll-behavior: contain;
+    scroll-padding-block: 10px;
+    font-size: 14px;
+    scrollbar-width: thin;
+  }
+  #modal-root .modal-foot,
+  #modal-root .modal-actions {
+    gap: 8px;
+    align-items: center;
+  }
+  #modal-root .modal-foot {
+    padding: 9px var(--gutter);
+    border-color: var(--line);
+    background: rgba(255, 251, 240, .28);
+  }
+  #modal-root .modal-actions { margin-top: 16px; }
+  #modal-root .modal-lead,
+  #modal-root .help-intro p { margin-bottom: 12px; line-height: 1.7; }
+  #modal-root .modal-note,
+  #modal-root .shared-note { margin: 10px 0 0; font-size: 13px; line-height: 1.65; }
+  #modal-root .help-section { padding: 11px 0; }
+  #modal-root .help-section h3 { margin-bottom: 4px; font-size: 20px; }
+  #modal-root .help-section p { font-size: 15px; line-height: 1.8; }
+  #modal-root .btn,
+  #modal-root .manage-links button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 14px;
+    letter-spacing: .02em;
+    touch-action: manipulation;
+  }
+  #modal-root .btn-small { padding: 6px 11px; font-size: 13px; }
+  #modal-root .btn-outline:disabled {
+    opacity: 1;
+    color: #867866;
+    border-color: rgba(85, 63, 44, .14);
+    background: rgba(83, 62, 44, .04);
+  }
+  #modal-root button:focus-visible,
+  #modal-root select:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+  #modal-root input,
+  #modal-root select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 16px;
+    scroll-margin-block: 10px;
+  }
+  #modal-root .rename-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  #modal-root .rename-label { font-size: 14px; }
+
+  /* 已写入的书页给人物摘要留整行，空白书页保持单行。 */
+  #modal-root .slot-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    padding: 8px 10px;
+  }
+  #modal-root .slot-no {
+    color: var(--ember-deep);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .03em;
+  }
+  #modal-root .slot-row.is-empty,
+  #modal-root .slot-empty-text { opacity: 1; }
+  #modal-root .slot-summary { gap: 2px; line-height: 1.5; }
+  #modal-root .slot-summary span { font-size: 12px; }
+  #modal-root .slot-actions { margin: 0; gap: 8px; }
+  #modal-root .slot-actions:empty { display: none; }
+  #modal-root .slot-actions .btn { min-width: 60px; }
+  #modal-root .slot-actions [data-action="load-slot"] {
+    color: var(--ember-deep);
+    border-color: rgba(138, 56, 36, .42);
+    background: rgba(164, 72, 47, .055);
+  }
+
+  /* 角色、装备和行囊共用一个滚动区，页脚锚点始终可见。 */
+  #modal-root .manage-links {
+    display: flex;
+    flex: 1 1 auto;
+    gap: 4px;
+    max-width: 350px;
+    margin-right: auto;
+  }
+  #modal-root .manage-links button {
+    flex: 1;
+    padding-inline: 4px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--ink);
+    background: rgba(255, 252, 243, .36);
+  }
+  #modal-root .manage-links button:active {
+    color: var(--ember-deep);
+    background: rgba(164, 72, 47, .13);
+  }
+  #modal-root .manage-intro {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+  #modal-root .manage-intro > div:nth-child(2),
+  #modal-root .dev-status { text-wrap: balance; }
+  #modal-root .manage-name-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 10px;
+    line-height: 1.4;
+  }
+  #modal-root .manage-name-row strong { font-size: 17px; }
+  #modal-root .manage-name-row button { grid-area: 1 / 2 / 3 / 3; }
+  #modal-root .manage-grid { margin-top: 12px; gap: 16px; }
+  #modal-root .manage-section-title {
+    margin-bottom: 8px;
+    padding-bottom: 4px;
+    color: var(--ember-deep);
+    font-size: 20px;
+    line-height: 1.45;
+    scroll-margin-top: 4px;
+  }
+  #modal-root .manage-section-title-second { margin-top: 16px; }
+  #modal-root .manage-attr-list { gap: 5px; }
+  #modal-root .manage-attr { gap: 8px; padding: 6px 8px; }
+  #modal-root .manage-grid .attr-glyph {
+    border-color: rgba(138, 56, 36, .2);
+    color: var(--ember-deep);
+    background: rgba(164, 72, 47, .07);
+  }
+  #modal-root .manage-attr-head {
+    justify-content: flex-start;
+    gap: 1px 7px;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  #modal-root .manage-attr-formula { margin-top: 1px; line-height: 1.4; }
+  #modal-root .manage-attr-tier,
+  #modal-root .manage-attr-formula,
+  #modal-root .manage-item-name small,
+  #modal-root .locked { font-size: 12px; }
+  #modal-root .manage-attr-actions .btn { padding-inline: 8px; }
+  #modal-root .manage-equip-row { min-height: 38px; gap: 8px; padding: 5px 0; }
+  #modal-root .manage-grid .slot-label { flex-shrink: 0; color: var(--ink-faint); font-size: 13px; }
+  #modal-root .manage-item-name { font-size: 14px; }
+  #modal-root .inventory-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 8px;
+    padding: 9px 10px;
+  }
+  #modal-root .inventory-name { font-size: 15px; }
+  #modal-root .inventory-desc { font-size: 13px; }
+
+  /* 三座地下城按标题、星级、说明、行动排列，避免长名称挤走星级。 */
+  #modal-root .dungeon-card { padding: 11px 12px; }
+  #modal-root .dungeon-card.is-locked {
+    opacity: 1;
+    background: rgba(85, 63, 44, .04);
+  }
+  #modal-root .dungeon-card-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 3px 8px;
+  }
+  #modal-root .dungeon-card-head > div { display: contents; }
+  #modal-root .dungeon-card-head p {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  #modal-root .dungeon-star { grid-area: 1 / 2; padding: 2px 7px; font-size: 12px; }
+  #modal-root .dungeon-card-foot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+  #modal-root .dungeon-card-foot .btn { width: auto; min-width: 106px; }
+  #modal-root .dungeon-state { font-size: 13px; line-height: 1.5; }
+
+  /* 测试面板：让输入框和选单可以随栏宽缩放。 */
+  #modal-root .dev-form-row label,
+  #modal-root .dev-section h3 small { min-width: 0; font-size: 13px; }
+  #modal-root .dev-form-row label { flex: 1 1 110px; }
+  #modal-root .dev-attr-row,
+  #modal-root .dev-item-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 5px 8px;
+    padding: 7px 8px;
+    font-size: 13px;
+  }
+  #modal-root .dev-item-row { grid-template-columns: minmax(0, 1fr) auto; }
+  #modal-root .dev-attr-name { min-width: 0; font-size: 14px; }
+  #modal-root .dev-attr-value { order: initial; }
+  #modal-root .dev-attr-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #modal-root .dev-attr-actions button { padding-inline: 8px; }
+  #modal-root .dev-item-list { max-height: clamp(144px, 40dvh, 320px); }
+}
+
+@media (max-width: 720px) {
+  #modal-root .manage-grid { grid-template-columns: minmax(0, 1fr); }
+  #modal-root .dev-button-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #modal-root .dev-button-row button { padding-inline: 3px; }
+  #modal-root .dev-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #modal-root .dev-form-row .btn-primary,
+  #modal-root .dev-form-row:has(#dev-enemy) label { grid-column: 1 / -1; }
+}
+
+@media (max-width: 520px) {
+  #modal-root .modal-foot > .btn:only-child { flex: 1; }
+  #modal-root .modal-actions .btn,
+  #modal-root .modal-foot > .btn:not(:only-child) { flex: 1 1 auto; padding-inline: 8px; }
+  #modal-root .modal-foot > .manage-links + .btn { flex: 0 0 62px; }
+  #modal-root .slot-row:not(.is-empty) { grid-template-columns: auto minmax(0, 1fr); }
+  #modal-root .slot-row:not(.is-empty) .slot-no { align-self: start; }
+  #modal-root .slot-row:not(.is-empty) .slot-actions { grid-column: 1 / -1; }
+  #modal-root .slot-actions .btn { flex: 1; }
+  #modal-root .dev-attr-row { grid-template-columns: auto minmax(0, 1fr); }
+  #modal-root .dev-attr-actions { grid-column: 1 / -1; }
+}
+
+@media (max-width: 370px) {
+  #modal-root .manage-attr { gap: 6px; padding-inline: 6px; }
+  #modal-root .manage-attr-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    row-gap: 1px;
+  }
+  #modal-root .manage-attr-head { display: contents; }
+  #modal-root .manage-attr-tier {
+    grid-column: 1 / -1;
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+  #modal-root .manage-attr-formula { grid-area: 1 / 2; }
+}
+
+@media (max-height: 520px) {
+  #modal-root .modal-backdrop { --margin: 5px; }
+  #modal-root .modal { border-radius: 12px; }
+  #modal-root .modal-head { padding-block: 4px; }
+  #modal-root .modal-head .eyebrow { display: none; }
+  #modal-root .modal-title { margin: 0; font-size: 22px; }
+  #modal-root .modal-body { padding-block: 10px; }
+  #modal-root .modal-foot { padding-block: 5px; }
+}
+
+/* 横屏键盘挤压后，允许整张纸滚动，避免中间内容被头尾挤到零高。 */
+#modal-root.is-short .modal { overflow-y: auto; overscroll-behavior: contain; }
+#modal-root.is-short .modal-body { flex: none; overflow: visible; }
+#modal-root.is-short .modal-head { padding-block: 4px; }
+#modal-root.is-short .modal-head .eyebrow { display: none; }
+#modal-root.is-short .modal-foot { padding-block: 5px; }
+
+/* 横屏输入时把确认键移到输入框旁，键盘收起后恢复常规页脚。 */
+@media (min-width: 480px) {
+  #modal-root.is-short[data-modal="rename"] .modal,
+  #modal-root.is-short[data-modal="dev"] .modal:has(.dev-pass-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-content: start;
+  }
+  #modal-root.is-short .modal-head { grid-column: 1 / -1; }
+  #modal-root.is-short .modal-body:has(.rename-row, .dev-pass-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 5px 8px 8px var(--gutter);
+  }
+  #modal-root.is-short .modal-body:has(.rename-row, .dev-pass-row) + .modal-foot {
+    align-self: start;
+    gap: 6px;
+    padding-left: 0;
+    background: transparent;
+    border: none;
+  }
+  #modal-root.is-short .rename-row,
+  #modal-root.is-short .dev-pass-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    grid-row: 1;
+    margin: 0;
+  }
+  #modal-root.is-short .rename-input { padding-block: 6px; }
+  #modal-root.is-short .modal-body:has(.rename-row, .dev-pass-row) p { margin: 0; }
+}

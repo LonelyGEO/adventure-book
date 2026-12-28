@@ -7,6 +7,8 @@
 node_modules/
 qa-local/
 dist/
+冒险之书-离线版.html
+手机试玩二维码.png
 test-results/
 playwright-report/
 Thumbs.db

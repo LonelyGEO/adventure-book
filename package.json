@@ -1,0 +1,20 @@
+{
+  "name": "adventure-book",
+  "version": "0.3.0",
+  "private": true,
+  "description": "冒险之书 · 灰灯镇纪事",
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "test": "node tests/gameplay.cjs",
+    "test:campaign": "node tests/campaign.cjs",
+    "test:offline": "node tests/offline.cjs",
+    "icons": "node scripts/icons.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.61.1"
+  }
+}
