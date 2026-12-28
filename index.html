@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-web="true">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#201711">
+  <meta name="description" content="在灰灯镇接下委托，掷骰抉择，探索三座地下城。单机文字冒险，进度保存在当前浏览器。">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="冒险之书">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>冒险之书 · 灰灯镇纪事</title>
+  <link rel="icon" href="assets/crest.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/touch.png">
+  <link rel="manifest" href="game.webmanifest">
+  <link rel="stylesheet" href="game.css?v=d504ab021874">
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+
+  <section id="title-screen" class="title-screen" aria-label="游戏标题">
+    <div class="title-wrap">
+      <div class="title-lamp" aria-hidden="true"></div>
+      <p class="eyebrow title-eyebrow">第一卷 · 灰灯镇纪事</p>
+      <h1 class="title-main">冒险之书</h1>
+      <p class="title-sub">雾灯地窟的骰子已经落下</p>
+      <p class="title-lead">
+        六个属性，一枚骰子，一盏将熄的灯。<br>
+        在这里，你的心境会替你做出某些选择。
+      </p>
+      <div id="title-actions" class="title-actions"></div>
+      <p id="title-meta" class="title-meta"></p>
+    </div>
+    <div class="title-ornament title-ornament-left" aria-hidden="true"></div>
+    <div class="title-ornament title-ornament-right" aria-hidden="true"></div>
+    <footer class="title-foot">灰灯镇试玩版 · 规则引擎 v0.3</footer>
+  </section>
+
+  <div id="app" class="app is-hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="brand" data-action="go-title" aria-label="冒险之书，回到标题画面" title="回到标题画面">
+          <span class="brand-mark" aria-hidden="true">书</span>
+          <span class="brand-copy">
+            <span class="brand-title">冒险之书</span>
+            <span class="brand-sub">灰灯镇纪事 · 第三版试玩</span>
+          </span>
+        </button>
+        <div class="top-gold" id="top-gold" aria-label="所持金" aria-live="polite">
+          <span class="top-gold-label">所持金</span>
+          <span class="top-gold-value" id="top-gold-value">0</span>
+          <span class="top-gold-unit">金</span>
+        </div>
+      </div>
+      <button type="button" class="pocket-status" data-action="open-status" title="查看角色状态">
+        <span class="pocket-health">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C10 19 2 14 2 8.5A5.5 5.5 0 0 1 12 5a5.5 5.5 0 0 1 10 3.5C22 14 14 19 12 21Z"/></svg>
+          <span id="pocket-hp"></span>
+          <span class="pocket-meter" aria-hidden="true"><i id="pocket-remaining"></i></span>
+        </span>
+        <span class="pocket-mood" id="pocket-mood"></span>
+        <span class="pocket-money">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m12 6 5 6-5 6-5-6Z"/></svg>
+          <span id="pocket-gold"></span>
+        </span>
+      </button>
+      <div class="topbar-right">
+        <span id="topbar-location" class="topbar-location"></span>
+        <button type="button" class="btn btn-top" data-action="open-character">角色</button>
+        <button type="button" class="btn btn-top" data-action="open-help">规则</button>
+        <button type="button" class="btn btn-top" data-action="open-save">存档</button>
+        <button type="button" class="btn btn-top" data-action="open-dev">开发者</button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <aside id="character-panel" class="character-panel panel-dark" aria-label="角色状态"></aside>
+      <section id="story-panel" class="story-panel panel-paper" tabindex="-1" aria-label="当前场景" aria-live="polite"></section>
+      <aside id="side-panel" class="side-panel panel-dark" aria-label="掷骰与旅程记录"></aside>
+    </main>
+
+    <nav class="pocket-nav" aria-label="冒险工具">
+      <button type="button" data-action="open-character">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V8a7 7 0 1 1 14 0v3l2 1-2 6-5 4v-8l3-3-5 2-5-2 3 3v8l-5-4-2-6Z"/><path d="m12 3 0 6"/></svg>
+        <span>角色</span><span class="badge" id="pocket-points" hidden></span>
+      </button>
+      <button type="button" data-action="open-journal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 7-4 11H6L2 9Z"/><path d="m2 9 10-2 10 2m-10-7v5l-6 13m6-13 6 13M2 9l10 9 10-9m-16 11 6-2 6 2"/></svg>
+        <span>记录</span>
+      </button>
+      <button type="button" data-action="open-save">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19h14V3H6a3 3 0 0 0-3 3v13a3 3 0 0 0 3 3h14M3 19a3 3 0 0 1 3-3h14M10 3v9l3-2 3 2V3"/></svg>
+        <span>存档</span>
+      </button>
+      <button type="button" data-action="open-help">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5 9l4 1m6 0 4-1M5 13l4 1m6 0 4-1"/></svg>
+        <span>规则</span>
+      </button>
+      <button type="button" data-action="open-menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+        <span>更多</span>
+      </button>
+    </nav>
+
+    <footer class="app-foot">
+      <span>本地单机原型</span>
+      <span class="dot">·</span>
+      <span>存档保存在当前浏览器</span>
+      <span class="dot">·</span>
+      <span>按 Esc 关闭弹窗</span>
+    </footer>
+    <button type="button" class="corner-restart" data-action="restart-game" title="放弃当前进度，重新开始一局">
+      <span aria-hidden="true">↺</span> 重新开始
+    </button>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+  <noscript>
+    <p class="noscript">这个试玩版需要启用 JavaScript 才能游玩。</p>
+  </noscript>
+
+  <script src="game.js?v=d504ab021874"></script>
+</body>
+</html>
