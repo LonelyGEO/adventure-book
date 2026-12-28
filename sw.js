@@ -1,7 +1,7 @@
 // Replaced by scripts/build.cjs. Only cache this game's own static resources.
 const prefix = 'adventure-book-' + self.registration.scope + '-';
-const current = prefix + 'd504ab021874';
-const assets = ["./","game.css?v=d504ab021874","game.js?v=d504ab021874","assets/crest.svg","assets/greylamp.svg","assets/icon-192.png","assets/icon-512.png","assets/touch.png","game.webmanifest"];
+const current = prefix + 'afee5d5a3c38';
+const assets = ["./","game.css?v=afee5d5a3c38","game.js?v=afee5d5a3c38","assets/crest.svg","assets/greylamp.svg","assets/icon-192.png","assets/icon-512.png","assets/touch.png","game.webmanifest"];
 const home = new URL('./', self.registration.scope).href;
 const resources = new Set(assets.map(name => new URL(name, home).href));
 
