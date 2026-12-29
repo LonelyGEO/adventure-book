@@ -16,6 +16,10 @@
     byId('pocket-remaining').style.width = Math.max(0, Math.min(100, player.hp / maximum * 100)) + '%';
     byId('pocket-mood').textContent = mood + ' ' + player.mood;
     byId('pocket-gold').textContent = player.gold;
+    const skillPoints = byId('pocket-skills');
+    skillPoints.textContent = player.unspentSkill;
+    skillPoints.hidden = !player.unspentSkill;
+    skillPoints.setAttribute('aria-label', '可分配技能点 ' + player.unspentSkill);
     const points = byId('pocket-points');
     points.textContent = player.unspentAttr;
     points.hidden = !player.unspentAttr;
@@ -99,6 +103,7 @@
     root.dataset.modal = type;
     if (!same) byId('toast-root').textContent = '';
     root.innerHTML = html;
+    if (type === 'skills' && window.AdventureSkills) window.AdventureSkills.render(root, same);
     markDialog();
     viewport();
     controls.forEach(function (pair) {

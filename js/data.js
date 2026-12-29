@@ -1,6 +1,6 @@
 /*
- * 冒险之书 · 第三版试玩内容
- * 规则依据：规则与模板讨论稿v0.1.txt、2026-12-22 前确认的补充，以及试玩反馈01/02。
+ * 冒险之书 · 第四版试玩内容
+ * 规则依据：规则与模板讨论稿v0.1.txt、2026-12-22 前确认的补充，以及试玩反馈01/02/03。
  * 未定义的数值（初始属性、商店价格、敌人数值等）是本版试玩自行填写的占位。
  */
 (function (root, factory) {
@@ -111,17 +111,17 @@
     healing_potion: {
       id: 'healing_potion', name: '治疗药水', kind: 'consumable',
       effect: { heal: 16 }, price: 8,
-      description: '非战斗时使用，恢复16点HP。'
+      description: '恢复 16 点 HP，战斗中每回合最多使用一件道具。'
     },
     greater_healing_potion: {
       id: 'greater_healing_potion', name: '中级治疗药水', kind: 'consumable',
       effect: { heal: 50 }, price: 28,
-      description: '非战斗时使用，恢复50点HP。'
+      description: '恢复 50 点 HP，战斗中每回合最多使用一件道具。'
     },
     superior_healing_potion: {
       id: 'superior_healing_potion', name: '高级治疗药水', kind: 'consumable',
       effect: { heal: 120 }, price: 70,
-      description: '非战斗时使用，恢复120点HP。'
+      description: '恢复 120 点 HP，战斗中每回合最多使用一件道具。'
     }
   };
 
@@ -213,7 +213,7 @@
   const RANKS = {
     normal: { key: 'normal', label: '一般怪物', corrections: 1 },
     elite: { key: 'elite', label: '精英怪物', corrections: 2 },
-    boss: { key: 'boss', label: 'boss', corrections: 3 }
+    boss: { key: 'boss', label: '头目', corrections: 3 }
   };
 
   const POTION_TIERS = ['healing_potion', 'greater_healing_potion', 'superior_healing_potion'];
@@ -849,6 +849,118 @@
     XP_TABLE.push(XP_TABLE[levelIndex - 1] + 5 * (levelIndex + 1));
   }
   const CHECK_CHARMS = { catastrophic: -2, failure: -1, success: 1, great: 2 };
+
+  /* ------------------------------------------------------------------ *
+   * 战士技能树（试玩反馈03）
+   * 一星：2 个主动槽 + 1 个被动槽；每升一星，主动、被动各 +1 槽。
+   * 主动技能按等级给出冷却；被动技能为常驻数值效果。
+   * ------------------------------------------------------------------ */
+  const SKILL_COLUMNS = [
+    { key: 'attack', label: '攻击', hint: '主动技能' },
+    { key: 'defense', label: '防御', hint: '主动技能' },
+    { key: 'passive', label: '技巧', hint: '被动技能' }
+  ];
+  const MAX_SKILL_LEVEL = 5;
+  const SKILLS = {
+    slash: {
+      id: 'slash', name: '挥砍', type: 'active', column: 'attack', star: 1,
+      cooldown: [1, 1, 1, 1, 1],
+      coeff: [0.5, 0.625, 0.75, 0.875, 1.0],
+      description: '最基础的斩击。命中并造成伤害后，伤害再乘技能系数。'
+    },
+    charge: {
+      id: 'charge', name: '冲撞', type: 'active', column: 'attack', star: 1,
+      cooldown: [2, 2, 2, 2, 2],
+      coeff: [0.4, 0.5, 0.6, 0.7, 0.8],
+      stunTurns: 1,
+      description: '撞向敌人。命中并造成伤害后，敌人下一回合眩晕空过。'
+    },
+    quick_slash: {
+      id: 'quick_slash', name: '快速斩击', type: 'active', column: 'attack', star: 2,
+      cooldown: [1, 1, 1, 1, 1],
+      coeff: [0.2, 0.275, 0.35, 0.425, 0.5],
+      repeat: true,
+      maxHits: 4,
+      description: '连续追斩：命中且造成伤害就继续判定，直到未命中、伤害为 0，或连续命中并造成 4 次伤害后停止。'
+    },
+    deadly_strike: {
+      id: 'deadly_strike', name: '致命一击', type: 'active', column: 'attack', star: 2,
+      cooldown: [3, 3, 3, 3, 3],
+      coeff: [1.1, 1.2, 1.3, 1.4, 1.5],
+      doubleRolls: true,
+      description: '蓄力重击：命中与伤害各掷两次取高；暴击仍只掷一次。'
+    },
+    insight: {
+      id: 'insight', name: '看破', type: 'active', column: 'attack', star: 3,
+      cooldown: [4, 3, 2, 1, 0],
+      reveal: true,
+      description: '看穿敌人本回合准备使用的招式。'
+    },
+    counter_stance: {
+      id: 'counter_stance', name: '反击姿态', type: 'active', column: 'attack', star: 3,
+      cooldown: [6, 5, 4, 3, 2],
+      values: [2, 3, 4, 5, 6],
+      description: '进入反击姿态。持续期间使用招架，会必定挡下攻击并反击一次。'
+    },
+    parry: {
+      id: 'parry', name: '招架', type: 'active', column: 'defense', star: 1,
+      cooldown: [2, 2, 1, 1, 0],
+      description: '守备本回合：作为守方时以耐力代替敏捷作命中判定，以力量代替耐力作减伤判定。'
+    },
+    emergency_heal: {
+      id: 'emergency_heal', name: '紧急疗伤', type: 'active', column: 'defense', star: 2,
+      cooldown: [10, 10, 10, 10, 10],
+      healPct: [0.6, 0.7, 0.8, 0.9, 1.0],
+      description: '立刻回复最大 HP 的一定比例。'
+    },
+    taunt: {
+      id: 'taunt', name: '嘲讽', type: 'active', column: 'defense', star: 2,
+      cooldown: [5, 4, 3, 2, 1],
+      debuffTurns: 3,
+      description: '与对手进行智力判定。若对手点数大于你，则使其随机一项属性补正失效 3 回合。'
+    },
+    immovable: {
+      id: 'immovable', name: '不动如山', type: 'active', column: 'defense', star: 3,
+      cooldown: [9, 8, 7, 6, 5],
+      invulnerableTurns: 3,
+      description: '接下来三个回合不会受到伤害。'
+    },
+    tough: {
+      id: 'tough', name: '强健', type: 'passive', column: 'passive', star: 1,
+      values: [5, 6, 7, 8, 9],
+      description: '每次受到伤害时，固定减少对应点数的伤害。'
+    },
+    veteran: {
+      id: 'veteran', name: '身经百战', type: 'passive', column: 'passive', star: 2,
+      values: [1, 2, 3, 4, 5],
+      description: '每次攻击命中判定成功，就临时增加对应点数的敏捷；战斗结束后清零。'
+    },
+    bloodthirst: {
+      id: 'bloodthirst', name: '战意盎然', type: 'passive', column: 'passive', star: 2,
+      values: [5, 6, 7, 8, 9],
+      description: '每次攻击造成伤害后，回复对应点数的生命值。'
+    },
+    weapon_master: {
+      id: 'weapon_master', name: '武器大师', type: 'passive', column: 'passive', star: 3,
+      values: [1, 2, 3, 4, 5],
+      description: '每件已装备的装备，其原有属性额外增加对应点数；装备越多，加成越多。'
+    },
+    sword_saint: {
+      id: 'sword_saint', name: '剑圣', type: 'passive', column: 'passive', star: 3,
+      values: [5, 6, 7, 8, 9],
+      critMultiplier: 3,
+      description: '敏捷增加对应点数，暴击伤害变为 3 倍。'
+    }
+  };
+  const TRAINING = {
+    name: '训练场',
+    instructorName: '训练场教官',
+    practiceCost: 50,
+    skillResetCost: 100,
+    attrResetCost: 100,
+    winCharm: 1,
+    winXp: 5
+  };
   const CONSTANTS = {
     INN_COST: 5,
     INN_MOOD_DELTA: 10,
@@ -862,12 +974,14 @@
     MAX_ATTR_TIER: 9,
     MAX_ATTR_POINTS: 10,
     MAX_GEAR_BONUS: 10,
-    STAGE_COUNT: 3
+    STAGE_COUNT: 3,
+    MAX_SKILL_LEVEL: 5
   };
 
   return {
     ATTRIBUTES, MOOD_BANDS, ZONES, EQUIP_SLOTS, GEAR_SLOT_LABELS, STAR_LABELS, CLASSES, ITEMS,
     GEAR_CATALOG, GEAR_BY_BONUS, RANKS, ENEMIES, EVENTS, DUNGEONS, GUILD_QUESTS,
-    POTION_TIERS, XP_TABLE, CHECK_CHARMS, CONSTANTS
+    POTION_TIERS, XP_TABLE, CHECK_CHARMS, CONSTANTS,
+    SKILL_COLUMNS, MAX_SKILL_LEVEL, SKILLS, TRAINING
   };
 });

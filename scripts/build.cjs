@@ -32,7 +32,7 @@ if (!fs.existsSync(localPath)) fs.writeFileSync(localPath, access, { flag: 'wx',
 const html = read('index.html');
 const cssFiles = ['styles.css','mobile/shell.css','mobile/town.css','mobile/dungeon.css','mobile/modals.css'];
 const js = minify([read('js/data.js'), read('js/engine.js'), read('js/transfer.js'), access, read('mobile/shell.js'),
-  read('mobile/town.js'), read('js/app.js')].join('\n;\n'), 'js');
+  read('mobile/town.js'), read('mobile/skills.js'), read('js/app.js')].join('\n;\n'), 'js');
 const css = minify(cssFiles.map(read).join('\n').replaceAll('../assets/', 'assets/'), 'css');
 const release = hash(html + css + js + read('scripts/service-worker.js') + files.map(name => hash(fromDisk(name))).join('')).slice(0, 12);
 const jsName = 'game.js?v=' + release;

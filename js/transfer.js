@@ -19,13 +19,36 @@
     if (equipped) check(D.ITEMS[id].kind === 'equipment');
     return id;
   }
-  function copyPlayer(p) {
-    check(p.classId === 'warrior' && str(p.name, 12).trim());
+  function copyAttrs(source) {
     const attrs = {};
     D.ATTRIBUTES.forEach(function (attr) {
-      const a = p.attrs[attr.key];
+      const a = source[attr.key];
       attrs[attr.key] = { tier: integer(a.tier, 1, 99), points: integer(a.points, 0, 99) };
     });
+    return attrs;
+  }
+  function copySkills(source, star) {
+    const levels = {};
+    for (const id of Object.keys(source.levels)) {
+      check(Object.prototype.hasOwnProperty.call(D.SKILLS, id) && D.SKILLS[id].star <= star);
+      levels[id] = integer(source.levels[id], 1, D.MAX_SKILL_LEVEL);
+    }
+    check(levels.slash >= 1);
+    function slots(type, size) {
+      const list = source[type];
+      check(Array.isArray(list) && list.length === size);
+      const equipped = list.filter(id => id !== null);
+      check(new Set(equipped).size === equipped.length);
+      for (const id of equipped) {
+        check(typeof id === 'string' && Object.prototype.hasOwnProperty.call(levels, id) && D.SKILLS[id].type === type);
+      }
+      return list.slice();
+    }
+    return { levels, active: slots('active', 1 + star), passive: slots('passive', star) };
+  }
+  function copyPlayer(p, version, star) {
+    check(p.classId === 'warrior' && str(p.name, 12).trim());
+    const attrs = copyAttrs(p.attrs);
     const equipment = {};
     Object.keys(D.EQUIP_SLOTS).forEach(function (slot) {
       const id = p.equipment[slot];
@@ -43,6 +66,11 @@
       attrs, unspentAttr: integer(p.unspentAttr), unspentSkill: integer(p.unspentSkill),
       equipment, inventory, mood: integer(p.mood, 0, 100), gold: integer(p.gold), hp: integer(p.hp, 1)
     };
+    // 武器大师会影响耐力装备加成，先还原技能再校验生命上限。
+    if (version === E.VERSION) {
+      player.baseAttrs = copyAttrs(p.baseAttrs);
+      player.skills = copySkills(p.skills, star);
+    }
     check(player.hp <= E.maxHp(player));
     return player;
   }
@@ -68,7 +96,7 @@
     return guild;
   }
   function checkpoint(s) {
-    check(s.version === E.VERSION && s.screen === 'town' && s.world.zone === 'safe');
+    check((s.version === 3 || s.version === E.VERSION) && s.screen === 'town' && s.world.zone === 'safe');
     const w = s.world;
     const world = {
       zone: 'safe', day: integer(w.day, 1), star: integer(w.star, 1, D.CONSTANTS.STAGE_COUNT),
@@ -79,8 +107,8 @@
       return { text: str(entry.text, 16384), tone: str(entry.tone, 25), at: integer(entry.at) };
     });
     const state = {
-      version: E.VERSION, screen: 'town', mode: 'normal', turn: integer(s.turn),
-      player: copyPlayer(s.player), world, activeEvent: null, result: null, combat: null,
+      version: s.version, screen: 'town', mode: 'normal', turn: integer(s.turn),
+      player: copyPlayer(s.player, s.version, world.star), world, activeEvent: null, result: null, combat: null,
       rollPanel: null, death: null, history
     };
     // Shop stock is a deterministic function of the day and rank. Transient battle records stay local.
@@ -93,6 +121,8 @@
         newLuck: integer(r.newLuck, 0, 99), fromZone: r.fromZone === 'neutral' ? 'neutral' : 'danger', toZone: 'safe'
       };
     }
+    // 仅迁移白名单字段，v0.3 的已分配属性、未用技能点和五个手动档都能保留。
+    check(E.normalizeState(state));
     return state;
   }
 

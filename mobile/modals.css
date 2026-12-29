@@ -158,13 +158,15 @@
   #modal-root .dev-status { text-wrap: balance; }
   #modal-root .manage-name-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
-    gap: 0 10px;
+    gap: 0 7px;
     line-height: 1.4;
   }
   #modal-root .manage-name-row strong { font-size: 17px; }
-  #modal-root .manage-name-row button { grid-area: 1 / 2 / 3 / 3; }
+  #modal-root .manage-name-row button { grid-row: 1 / 3; }
+  #modal-root .manage-name-row [data-action="open-rename"] { grid-column: 2; }
+  #modal-root .manage-name-row [data-action="open-skills"] { grid-column: 3; }
   #modal-root .manage-grid { margin-top: 12px; gap: 16px; }
   #modal-root .manage-section-title {
     margin-bottom: 8px;
@@ -189,6 +191,11 @@
     line-height: 1.45;
   }
   #modal-root .manage-attr-formula { margin-top: 1px; line-height: 1.4; }
+  #modal-root .temp-bonus,
+  #modal-root .gear-bonus { display: inline-block; }
+  #modal-root .manage-attr-formula .temp-bonus {
+    margin: 2px 0 0 4px; color: #24576a; background: rgba(66, 142, 168, .13);
+  }
   #modal-root .manage-attr-tier,
   #modal-root .manage-attr-formula,
   #modal-root .manage-item-name small,
@@ -292,6 +299,7 @@
     text-wrap: balance;
   }
   #modal-root .manage-attr-formula { grid-area: 1 / 2; }
+  #modal-root .manage-attr-formula:has(.temp-bonus) { grid-area: 3 / 1 / 4 / -1; }
 }
 
 @media (max-height: 520px) {
@@ -344,4 +352,112 @@
   }
   #modal-root.is-short .rename-input { padding-block: 6px; }
   #modal-root.is-short .modal-body:has(.rename-row, .dev-pass-row) p { margin: 0; }
+}
+
+/* 大屏保留原表格。触屏按类别与星级翻页，始终使用原卡片上的学习、装备按钮。 */
+.skill-controls, .skill-profile, .skill-points, .skill-touch-note, .skill-counts { display: none; }
+@media (max-width: 1080px) {
+  #modal-root .skill-book { height: min(100%, 740px); }
+  #modal-root .skill-book .modal-head { gap: 6px; padding-block: 9px; border: none; }
+  #modal-root .skill-book .eyebrow,
+  #modal-root .skill-pages .skill-head-line,
+  #modal-root .skill-pages .skill-desktop-note,
+  #modal-root .skill-pages:not(.show-skill-slots) .skill-slots,
+  #modal-root .skill-pages.show-skill-slots .skill-tree-wrap,
+  #modal-root .skill-pages .skill-tree > :not(.is-skill-page),
+  #modal-root .skill-pages .skill-stars,
+  #modal-root .skill-card.is-locked .skill-actions { display: none; }
+  .skill-profile { display: block; color: var(--ink-soft); font-size: 12px; line-height: 1.4; }
+  .skill-points {
+    display: block; margin-left: auto; padding: 4px 9px;
+    border: 1px solid #8a382444; border-radius: 20px; color: var(--ember-deep); background: #a4482f0f;
+    font-weight: 600; line-height: 1.5; font-variant-numeric: tabular-nums;
+  }
+  .skill-controls { display: grid; flex: none; padding: 0 var(--gutter); border-bottom: 1px solid var(--line); }
+  .skill-choices { display: flex; gap: 4px; }
+  .skill-choices:first-child { padding-bottom: 6px; }
+  .skill-choices button {
+    display: flex; justify-content: center; align-items: center; gap: 4px;
+    min-height: 44px; min-width: 44px; flex: 1; padding: 0; border: none;
+    color: var(--ink-soft); background: transparent; font-size: 14px; cursor: pointer;
+  }
+  .skill-choices .skill-tab { border-radius: 9px; border: 1px solid var(--line); background: #fffcf361; }
+  .skill-tab svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+  .skill-choices .skill-tab[aria-pressed="true"] {
+    color: #fff6e7; font-weight: 600; background: linear-gradient(#ac5035, #893a23);
+    box-shadow: inset 0 0 0 2px #8a3824, inset 0 0 0 3px #ffd29e44;
+  }
+  .skill-choices .skill-rank[aria-pressed="true"] { color: var(--ember-deep); font-weight: 600; box-shadow: inset 0 -3px currentColor; }
+  .skill-preview::after { content: "未解锁"; font-size: 11px; color: var(--ink-faint); font-weight: 400; }
+
+  #modal-root .skill-pages { display: flex; flex-direction: column; overflow-anchor: none; }
+  .skill-pages > * { flex: none; }
+  .skill-pages .skill-head { order: 3; margin: 0; }
+  #modal-root .skill-pages .skill-head .modal-note { margin-top: 12px; }
+  .skill-pages .skill-tree-wrap { margin: 0; padding: 0; overflow: visible; }
+  .skill-pages .skill-tree { display: block; min-width: 0; }
+  .skill-pages .skill-tree-cell {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 246px), 1fr)); gap: 10px;
+  }
+  .skill-pages .skill-card { padding: 12px; gap: 6px; border-color: var(--line); background: #fffdf57d; }
+  .skill-pages .skill-card.is-locked { opacity: 1; filter: none; background: #6e4f2b09; }
+  .skill-pages .skill-card-head { align-items: center; }
+  .skill-pages .skill-card-head h4 { font-size: 18px; line-height: 1.4; }
+  .skill-pages .skill-card-head h4::after {
+    content: attr(data-kind); margin-left: 8px; font-family: var(--sans); font-size: 12px; font-weight: 400; color: var(--ink-soft);
+  }
+  .skill-pages .skill-badge { color: var(--ink-soft); font-size: 12px; }
+  .skill-pages .skill-desc { margin: 0; color: var(--ink); font-size: 15px; line-height: 1.65; }
+  .skill-pages .skill-meta, .skill-pages .skill-note { color: var(--ink-faint); font-size: 13px; line-height: 1.5; }
+  .skill-pages .skill-card > .skill-note { margin: 0; color: var(--ember-deep); }
+  .skill-pages .skill-actions { margin: 2px 0 0; gap: 6px 8px; }
+  .skill-pages .skill-actions:empty { display: none; }
+  #modal-root .skill-actions .btn { padding-inline: 8px; }
+  #modal-root .skill-actions .btn-primary { flex: 1 1 auto; box-shadow: 0 3px 8px #30180e1f; }
+  .skill-pages .skill-slots { margin: 0; padding: 12px; }
+  .skill-pages .skill-slots-head { align-items: center; font-size: 18px; }
+  .skill-pages .skill-slots-head span, .skill-pages .skill-slot-type,
+  .skill-pages .skill-slot-note { font-size: 13px; }
+  .skill-pages .skill-touch-note { display: block; }
+  .skill-pages .skill-slot-row {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 196px), 1fr));
+    align-items: stretch; gap: 6px; margin: 10px 0;
+  }
+  .skill-pages .skill-slot-type { grid-column: 1 / -1; font-weight: 600; }
+  .skill-pages .skill-slot { justify-content: space-between; min-height: 44px; padding: 4px 7px 4px 10px; font-size: 14px; }
+}
+@media (max-width: 359px) {
+  .skill-tab svg { display: none; }
+  .skill-points { font-size: 13px; }
+}
+@media (min-width: 530px) and (max-width: 1080px) {
+  #modal-root .skill-book { height: min(100%, 472px); }
+  #modal-root .skill-book .modal-head { padding-block: 5px; }
+  #modal-root .skill-book .modal-head > div { display: flex; flex-direction: row-reverse; align-items: center; gap: 12px; }
+  #modal-root .skill-book .modal-title { margin: 0; }
+  #modal-root .skill-book .modal-foot { display: none; }
+  .skill-controls { grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); gap: 12px; }
+  .skill-counts { display: block; text-align: center; align-self: center; font-size: 13px; }
+  .skill-pages .skill-slots-head span { display: none; }
+}
+@media (min-width: 530px) and (max-width: 679px) {
+  .skill-tab svg { display: none; }
+  .skill-preview::after {
+    content: ""; width: 13px; height: 13px;
+    background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23705e4b' stroke-width='2' viewBox='0 0 24 24'%3E%3Crect x='5' y='10' width='14' height='11' rx='2'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3M12 14v3'/%3E%3C/svg%3E");
+  }
+}
+@media (max-width: 529px) and (max-height: 600px) {
+  #modal-root .skill-book .modal-foot { display: none; }
+}
+@media (max-width: 1080px) and (max-height: 600px) {
+  #modal-root .skill-pages { padding-block: 8px; }
+  .skill-pages .skill-card { padding: 9px; gap: 4px; }
+  .skill-pages .skill-desc { font-size: 14px; line-height: 1.55; }
+  .skill-pages .skill-actions { margin-top: 0; }
+}
+/* 窄屏没有收起页脚时，升级提示靠下，避免遮住下一次操作。 */
+@media (max-width: 529px) and (max-height: 600px), (min-width: 530px) and (max-width: 1080px) {
+  #modal-root[data-modal="skills"] + .toast-root { bottom: calc(var(--safe-b) + 6px); }
+  #modal-root[data-modal="skills"] + .toast-root .toast { padding-block: 5px; }
 }

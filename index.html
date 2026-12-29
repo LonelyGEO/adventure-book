@@ -37,7 +37,7 @@
     </div>
     <div class="title-ornament title-ornament-left" aria-hidden="true"></div>
     <div class="title-ornament title-ornament-right" aria-hidden="true"></div>
-    <footer class="title-foot">灰灯镇试玩版 · 规则引擎 v0.3</footer>
+    <footer class="title-foot">试玩版 v0.1.1 · 规则引擎 v0.4</footer>
   </section>
 
   <div id="app" class="app is-hidden">
@@ -47,7 +47,7 @@
           <span class="brand-mark" aria-hidden="true">书</span>
           <span class="brand-copy">
             <span class="brand-title">冒险之书</span>
-            <span class="brand-sub">灰灯镇纪事 · 第三版试玩</span>
+            <span class="brand-sub">灰灯镇纪事 · v0.1.1</span>
           </span>
         </button>
         <div class="top-gold" id="top-gold" aria-label="所持金" aria-live="polite">
@@ -70,6 +70,7 @@
       </button>
       <div class="topbar-right">
         <span id="topbar-location" class="topbar-location"></span>
+        <button type="button" class="btn btn-top" data-action="open-skills">技能</button>
         <button type="button" class="btn btn-top" data-action="open-character">角色</button>
         <button type="button" class="btn btn-top" data-action="open-help">规则</button>
         <button type="button" class="btn btn-top" data-action="open-save">存档</button>
@@ -87,6 +88,10 @@
       <button type="button" data-action="open-character">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11V8a7 7 0 1 1 14 0v3l2 1-2 6-5 4v-8l3-3-5 2-5-2 3 3v8l-5-4-2-6Z"/><path d="m12 3 0 6"/></svg>
         <span>角色</span><span class="badge" id="pocket-points" hidden></span>
+      </button>
+      <button type="button" data-action="open-skills">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14 9-10 5-1-1 5-10 9M5 12l7 7m-4-3-5 5m-1-2 3 3M6 2v6M3 5h6m9 9v6m-3-3h6"/></svg>
+        <span>技能</span><span class="badge" id="pocket-skills" hidden></span>
       </button>
       <button type="button" data-action="open-journal">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 7-4 11H6L2 9Z"/><path d="m2 9 10-2 10 2m-10-7v5l-6 13m6-13 6 13M2 9l10 9 10-9m-16 11 6-2 6 2"/></svg>
@@ -131,6 +136,7 @@
   <script src="js/access.local.js"></script>
   <script src="mobile/shell.js"></script>
   <script src="mobile/town.js"></script>
+  <script src="mobile/skills.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

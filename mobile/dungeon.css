@@ -123,11 +123,33 @@
   .effect-list { gap: 4px; margin-top: 12px; }
   .effect-list li { font-size: 14px; }
 
-  /* 战斗。先读双方状态，再行动、看摘要和完整判定。每回合只在操作区下方追加记录。 */
+  /* 双方状态各归其列。每回合只在指令区下方更新战报，避免挤走技能和道具。 */
   #story-panel[data-screen="combat"] .scene-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
+  /* 连续出招时把简报短暂放在顶栏，避免盖住下一步的指令或战后按钮。 */
+  body:not(.has-modal):has(#story-panel[data-screen="combat"]) .toast-root {
+    top: var(--safe-t);
+    bottom: auto;
+    width: min(100%, 900px);
+    max-width: none;
+  }
+  body:not(.has-modal):has(#story-panel[data-screen="combat"]) .toast {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 50px;
+    padding: 4px calc(12px + var(--safe-r)) 4px calc(12px + var(--safe-l));
+    border: 0;
+    border-radius: 0;
+    background: #251a12;
+    color: #f7d79e;
+    line-height: 1.4;
+    box-shadow: none;
+  }
+  body:not(.has-modal):has(#story-panel[data-screen="combat"]) .toast-bad { color: #ffa18a; }
   .duel-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px 16px;
@@ -171,32 +193,71 @@
   .duel-grid .bar-hp { grid-area: 3 / 1; }
   .duel-grid .bar-hp span { background: linear-gradient(90deg, #385a4c, #698f75); }
   .duel-grid .bar-enemy { grid-area: 3 / 2; }
-  .enemy-meta, .enemy-intro { grid-column: 1 / -1; margin: 0; color: var(--ink-soft); }
+  .combat-status { align-self: start; margin: 0; }
+  .duel-card .combat-status { grid-area: 4 / 1; }
+  .enemy-card .combat-status { grid-area: 4 / 2; }
+  .status-chip { font-size: 12px; padding: 1px 6px; }
+  .enemy-meta, .enemy-intro, .enemy-plan { grid-column: 1 / -1; margin: 0; color: var(--ink-soft); }
   .enemy-meta { margin-top: 4px; font-size: 12px; }
   .enemy-intro { font-size: 14px; line-height: 1.55; text-wrap: pretty; }
+  .enemy-plan { font-size: 13px; }
+  .combat-section { margin-top: 12px; }
+  .combat-section h4 { margin-bottom: 5px; font-size: 15px; }
+  .combat-section h4 span { color: var(--ink-soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .combat-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr));
+    gap: 7px;
+  }
+  .combat-skill-slot, .combat-item-btn {
+    min-width: 0;
+    justify-content: center;
+    padding: 7px 9px;
+    line-height: 1.35;
+    background: rgba(255, 251, 241, .75);
+    border-color: var(--line-strong);
+  }
+  .combat-skill-slot:not(:disabled):not(.is-empty) {
+    background: rgba(255, 237, 206, .7);
+    border-color: rgba(145, 63, 38, .48);
+  }
+  .combat-skill-slot.is-empty, .combat-empty {
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    background: transparent;
+  }
+  .combat-skill-slot.is-disabled, .combat-item-btn.is-disabled {
+    opacity: 1;
+    filter: none;
+    background: rgba(100, 76, 48, .065);
+    border-color: var(--line);
+  }
+  .combat-skill-name, .combat-item-btn span { font-size: 15px; }
+  .combat-skill-name small, .combat-skill-meta, .combat-item-btn small { font-size: 12px; color: var(--ink-soft); }
+  .combat-actions :disabled span { color: var(--ink-faint); }
+  .combat-actions :disabled .combat-skill-meta { color: var(--ember-deep); }
   #story-panel[data-screen="combat"] .action-row {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     order: 1;
     margin: 10px 0 0;
   }
   #story-panel[data-screen="combat"] .action-row .btn:only-child { grid-column: 1 / -1; }
-  #story-panel[data-screen="combat"] .note { order: 3; margin-top: 6px; }
-  .round-card { display: contents; }
-  .round-head {
+  #story-panel[data-screen="combat"] .note { order: 3; margin-top: 8px; }
+  .round-card {
     order: 2;
-    gap: 3px 8px;
     margin: 10px 0 0;
-    padding: 7px 10px;
-    border: 0;
-    border-radius: 8px;
-    background: rgba(100, 76, 48, .08);
+    padding: 12px;
+    min-width: 0;
   }
-  .round-number { color: var(--ember-deep); font-size: 13px; font-weight: 600; letter-spacing: .02em; }
-  .round-hp { color: var(--ink); font-size: 13px; }
-  .attack-block { order: 4; min-width: 0; padding: 14px 0; overflow-wrap: anywhere; }
+  #story-panel[data-screen="combat"] .round-card > .note { margin-top: 0; }
+  .round-card > .attack-head { margin: 0; }
+  .action-hp { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line); color: var(--ink); font-size: 13px; }
+  .action-notes, .plan-line { font-size: 13px; }
+  .attack-block { min-width: 0; padding: 12px 0; overflow-wrap: anywhere; }
   .attack-head { gap: 8px; }
-  .attack-route { font-size: 15px; }
-  .attack-badge { flex-shrink: 0; font-size: 12px; }
+  .attack-route { min-width: 0; font-size: 15px; }
+  .attack-badge { flex-shrink: 0; max-width: 54%; font-size: 12px; }
   .attack-line { font-size: 13px; }
   .attack-condition { margin-top: 2px; padding-left: 0; }
   .roll-inline { max-width: 100%; }
@@ -213,6 +274,18 @@
   .trail-node:nth-child(3n)::after, .trail-node:nth-child(3n+1)::before { display: none; }
   .choice { padding: 10px 11px; }
   .duel-grid { gap: 4px 12px; padding: 10px; }
+}
+
+@media (max-width: 1080px) and (max-height: 790px) {
+  #story-panel[data-screen="combat"] .scene-title { font-size: 1.45rem; letter-spacing: .02em; }
+  #story-panel[data-screen="combat"] .rule-line { margin: 7px 0 8px; }
+  .duel-grid { gap: 3px 10px; padding: 8px; }
+  .enemy-meta { margin: 0; }
+  .enemy-intro { font-size: 13px; line-height: 1.45; }
+  .combat-section { margin-top: 8px; }
+  .combat-section h4 { margin-bottom: 4px; font-size: 14px; }
+  .combat-skill-slot, .combat-item-btn { padding: 5px 7px; }
+  .combat-skill-name, .combat-item-btn span { font-size: 14px; }
 }
 
 /* 给刘海和底部手势区留余量。先看剧情和地图，重复规则放在操作之后。 */
@@ -247,18 +320,42 @@
 }
 
 /* 短竖屏把标签移到章节名右侧，给路线和选项留出空间。 */
-@media (max-width: 529px) and (max-height: 670px) {
-  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .scene-head {
+@media (max-width: 640px) and (min-height: 521px), (max-width: 529px) {
+  #story-panel[data-screen="combat"] .scene-head {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 4px 6px;
   }
-  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .scene-head-row { display: contents; }
-  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .scene-tags { grid-area: 1 / 2; }
-  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .scene-title,
-  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .scene-sub { grid-column: 1 / -1; }
-  #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"]) .eyebrow { margin: 0; letter-spacing: .08em; }
+  #story-panel[data-screen="combat"] .scene-head-row { display: contents; }
+  #story-panel[data-screen="combat"] .scene-tags { grid-area: 1 / 2; }
+  /* 地区、训练场已由左侧眉题标出，右侧留楼层和当前回合。 */
+  #story-panel[data-screen="combat"] .scene-tags :is(.chip-mood, .zone-tag) { display: none; }
+  #story-panel[data-screen="combat"] :is(.scene-title, .scene-sub) { grid-column: 1 / -1; margin-top: 0; }
+  #story-panel[data-screen="combat"] .eyebrow { margin: 0; letter-spacing: .08em; }
+  .combat-section {
+    display: grid;
+    grid-template-columns: 60px minmax(0, 1fr);
+    align-items: start;
+    column-gap: 9px;
+  }
+  .combat-section h4 { margin: 0; padding-top: 5px; gap: 3px; font-size: 14px; }
+  .combat-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .combat-actions > :only-child, .combat-item-btn:last-child:nth-child(3) { grid-column: 1 / -1; }
+  .combat-item-btn span { font-size: 14px; }
+}
+
+@media (max-width: 529px) and (max-height: 670px) {
+  #story-panel:is([data-screen="explore"], [data-screen="camp"]) .scene-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 6px;
+  }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"]) .scene-head-row { display: contents; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"]) .scene-tags { grid-area: 1 / 2; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"]) :is(.scene-title, .scene-sub) { grid-column: 1 / -1; }
+  #story-panel:is([data-screen="explore"], [data-screen="camp"]) .eyebrow { margin: 0; letter-spacing: .08em; }
   #story-panel:is([data-screen="explore"], [data-screen="camp"], [data-screen="combat"], [data-screen="event"]) .scene-sub {
     margin: 0;
     font-size: 14px;
@@ -276,6 +373,11 @@
     letter-spacing: 0;
   }
   #story-panel[data-screen="camp"] .btn-with-note span { font-size: 14px; }
+  #story-panel[data-screen="combat"] .scene-head { row-gap: 2px; }
+  #story-panel[data-screen="combat"] .rule-line { margin: 4px 0 5px; }
+  #story-panel[data-screen="combat"] .action-row { margin-top: 8px; }
+  .combat-section { column-gap: 6px; }
+  .combat-section .combat-skill-slot { padding-inline: 5px; }
   .choice-warning { order: -1; }
 }
 
@@ -317,11 +419,31 @@
   #story-panel:is([data-screen="explore"],[data-screen="camp"],[data-screen="combat"],[data-screen="dead"]) .action-row { grid-area: 2 / 2; margin-top: 8px; }
   #story-panel:is([data-screen="explore"],[data-screen="camp"]) .action-row .btn { padding-inline: 4px; font-size: 14px; letter-spacing: 0; }
   #story-panel[data-screen="combat"] :is(.danger-note, .effect-list) { grid-area: 1 / 2; margin: 0; }
-  #story-panel[data-screen="combat"][data-phase="fighting"] .action-row { grid-area: 1 / 2; margin-top: 0; }
-  #story-panel[data-screen="combat"] .round-head { grid-column: 1 / -1; }
-  #story-panel[data-phase="fighting"] .round-head { grid-area: 2 / 2; }
+  /* 右列高度只随技能槽数变化。左列看破、临时敏捷和其他状态不会推走结束回合。 */
+  #story-panel[data-screen="combat"] .scene-body { grid-template-rows: max-content minmax(min-content, 1fr); }
+  #story-panel[data-screen="combat"] .rule-line { margin: 3px 0 5px; }
+  #story-panel[data-screen="combat"] .scene-tags :is(.chip-mood, .zone-tag) { display: none; }
+  body:not(.has-modal):has(#story-panel[data-screen="combat"]) .toast-root {
+    width: calc(min(100%, 900px) - 62px);
+    left: calc(50% - 31px);
+  }
+  body:not(.has-modal):has(#story-panel[data-screen="combat"]) .toast { min-height: 44px; font-size: 13px; }
+  #story-panel[data-screen="combat"] .combat-section { grid-area: 1 / 2; margin-top: 0; }
+  #story-panel[data-screen="combat"] .combat-section + .combat-section {
+    grid-area: 3 / 1 / 4 / -1;
+    margin-top: 8px;
+    display: grid;
+    grid-template-columns: 60px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 8px;
+  }
+  .combat-section + .combat-section h4 { gap: 3px; margin: 0; }
+  #story-panel[data-screen="combat"] .action-row .btn { font-size: 14px; letter-spacing: 0; min-height: 44px; }
+  .combat-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .combat-section + .combat-section .combat-actions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr)); }
+  .combat-skill-slot, .combat-item-btn { padding: 4px 5px; }
   #story-panel:is([data-screen="combat"], [data-screen="explore"], [data-screen="camp"], [data-screen="dead"]) .note,
-  #story-panel[data-screen="combat"] .attack-block { grid-column: 1 / -1; }
+  #story-panel[data-screen="combat"] .round-card { grid-column: 1 / -1; }
   #story-panel[data-screen="camp"] .prose { display: contents; }
   #story-panel[data-screen="camp"] .prose .lead { grid-area: 1 / 1; margin: 0; line-height: 1.6; }
   #story-panel[data-screen="camp"] .prose p:not(.lead) { grid-column: 1 / -1; margin-top: 12px; }

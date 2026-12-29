@@ -1,6 +1,6 @@
 {
   "name": "adventure-book",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "冒险之书 · 灰灯镇纪事",
   "scripts": {
@@ -8,6 +8,7 @@
     "lan": "node scripts/lan.cjs",
     "test": "node tests/gameplay.cjs",
     "test:campaign": "node tests/campaign.cjs",
+    "test:saves": "node tests/saves.cjs",
     "test:offline": "node tests/offline.cjs",
     "test:transfer": "node tests/transfer.cjs",
     "icons": "node scripts/icons.cjs"

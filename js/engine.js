@@ -1,5 +1,5 @@
 /*
- * 冒险之书 · 第三版规则引擎
+ * 冒险之书 · 第四版规则引擎
  * 纯逻辑，不依赖 DOM / 存储。浏览器和 Node 测试共用。
  */
 (function (root, factory) {
@@ -14,14 +14,18 @@
   const {
     ATTRIBUTES, MOOD_BANDS, ZONES, EQUIP_SLOTS, GEAR_SLOT_LABELS, STAR_LABELS, CLASSES, ITEMS,
     GEAR_CATALOG, GEAR_BY_BONUS, ENEMIES, EVENTS, DUNGEONS, GUILD_QUESTS,
-    POTION_TIERS, XP_TABLE, CHECK_CHARMS, CONSTANTS
+    POTION_TIERS, XP_TABLE, CHECK_CHARMS, CONSTANTS,
+    SKILLS, SKILL_COLUMNS, MAX_SKILL_LEVEL, TRAINING
   } = DATA;
 
   const ATTR_BY_KEY = {};
   ATTRIBUTES.forEach(function (a) { ATTR_BY_KEY[a.key] = a; });
 
-  const SCREENS = ['town', 'guild', 'smith', 'inn', 'shop', 'explore', 'camp', 'event', 'result', 'combat', 'dead', 'victory'];
+  const VERSION = 4;
+  const MAX_ACTIVE_PER_TURN = 1;
+  const SCREENS = ['town', 'guild', 'smith', 'inn', 'shop', 'training', 'explore', 'camp', 'event', 'result', 'combat', 'dead', 'victory'];
   const MANAGE_SCREENS = ['town', 'explore', 'camp'];
+  const SKILL_EDIT_SCREENS = ['town', 'guild', 'smith', 'inn', 'shop', 'training', 'camp'];
   const BAND_DEFS = [
     { key: 'catastrophic', label: '大失败' },
     { key: 'failure', label: '失败' },
@@ -61,6 +65,7 @@
     return {};
   }
   function correctionFor(actor, attrKey) {
+    if (arguments.length > 2 && arguments[2] && arguments[2][attrKey]) return 1;
     const corrections = getCorrections(actor);
     const c = corrections[attrKey];
     return Number.isFinite(c) ? c : 1;
@@ -71,13 +76,104 @@
     return 1;
   }
 
+  function normalizeStar(star) {
+    const n = Math.trunc(Number(star) || 1);
+    return Math.min(3, Math.max(1, n));
+  }
+  function activeSlotCapacity(star) { return 1 + normalizeStar(star); }
+  function passiveSlotCapacity(star) { return normalizeStar(star); }
+  function padSkillSlots(list, cap) {
+    const arr = Array.isArray(list) ? list.slice(0, cap) : [];
+    while (arr.length < cap) arr.push(null);
+    return arr;
+  }
+  function cloneAttrs(attrs) {
+    const copy = {};
+    Object.keys(attrs || {}).forEach(function (key) {
+      copy[key] = { tier: Number(attrs[key].tier) || 0, points: Number(attrs[key].points) || 0 };
+    });
+    return copy;
+  }
+  function defaultSkills(star) {
+    return {
+      levels: { slash: 1 },
+      active: padSkillSlots(['slash'], activeSlotCapacity(star)),
+      passive: padSkillSlots([], passiveSlotCapacity(star))
+    };
+  }
+  function ensureBaseAttrs(player) {
+    if (!player) return;
+    const keys = ['str', 'int', 'agi', 'end', 'cha', 'luck'];
+    const valid = player.baseAttrs && keys.every(function (k) {
+      return player.baseAttrs[k] &&
+        Number.isFinite(Number(player.baseAttrs[k].tier)) &&
+        Number.isFinite(Number(player.baseAttrs[k].points));
+    });
+    if (!valid) {
+      // 老存档没有洗点基准。四项能升级的属性来自职业，保留本局的魅力和幸运。
+      player.baseAttrs = Object.assign(cloneAttrs(player.attrs), cloneAttrs(CLASSES.warrior.starting.attrs));
+    }
+  }
+  function cleanSkillSlots(player, slots, type, cap) {
+    const seen = {};
+    return padSkillSlots(slots, cap).map(function (id) {
+      if (!id) return null;
+      const def = SKILLS[id];
+      if (!def || def.type !== type || seen[id]) return null;
+      const lvl = Math.max(0, Math.trunc(Number(player.skills.levels[id]) || 0));
+      if (lvl < 1) return null;
+      seen[id] = true;
+      return id;
+    });
+  }
+  function ensureSkills(player, star) {
+    if (!player) return;
+    if (!player.skills || typeof player.skills !== 'object') player.skills = defaultSkills(star);
+    if (!player.skills.levels || typeof player.skills.levels !== 'object') player.skills.levels = {};
+    if (!(Number(player.skills.levels.slash) >= 1)) player.skills.levels.slash = 1;
+    Object.keys(player.skills.levels).forEach(function (id) {
+      const lvl = Math.trunc(Number(player.skills.levels[id]));
+      if (!SKILLS[id] || lvl < 1) delete player.skills.levels[id];
+      else player.skills.levels[id] = Math.min(MAX_SKILL_LEVEL, lvl);
+    });
+    player.skills.active = cleanSkillSlots(player, player.skills.active, 'active', activeSlotCapacity(star));
+    player.skills.passive = cleanSkillSlots(player, player.skills.passive, 'passive', passiveSlotCapacity(star));
+    return player.skills;
+  }
+  function skillLevel(actor, skillId) {
+    if (!actor || !actor.skills || !actor.skills.levels) return 0;
+    const lvl = Math.trunc(Number(actor.skills.levels[skillId]) || 0);
+    return lvl > 0 ? lvl : 0;
+  }
+  function slotHasSkill(actor, type, skillId) {
+    if (!actor || !actor.skills || !Array.isArray(actor.skills[type])) return false;
+    return actor.skills[type].indexOf(skillId) >= 0;
+  }
+  function passiveValue(actor, skillId) {
+    if (!slotHasSkill(actor, 'passive', skillId)) return 0;
+    const def = SKILLS[skillId];
+    const lvl = skillLevel(actor, skillId);
+    if (!def || !def.values || lvl < 1) return 0;
+    return def.values[Math.min(lvl, def.values.length) - 1] || 0;
+  }
+  function passiveAttrBonus(actor, attrKey) {
+    if (attrKey === 'agi') return passiveValue(actor, 'sword_saint');
+    return 0;
+  }
+  function critMultiplierFor(actor) {
+    return slotHasSkill(actor, 'passive', 'sword_saint') ? (SKILLS.sword_saint.critMultiplier || 3) : 2;
+  }
+
   function equipmentBonus(actor, attrKey) {
     if (!actor || !actor.equipment) return 0;
     let bonus = 0;
+    const masterValue = passiveValue(actor, 'weapon_master');
     Object.keys(actor.equipment).forEach(function (slot) {
       const id = actor.equipment[slot];
       const item = id ? ITEMS[id] : null;
-      if (item && item.bonuses && Number.isFinite(item.bonuses[attrKey])) bonus += item.bonuses[attrKey];
+      if (item && item.bonuses && Number.isFinite(item.bonuses[attrKey]) && item.bonuses[attrKey] > 0) {
+        bonus += item.bonuses[attrKey] + masterValue;
+      }
     });
     return bonus;
   }
@@ -91,6 +187,7 @@
   function getAttrInfo(player, key) {
     const spec = player.attrs[key];
     const gear = equipmentBonus(player, key);
+    const passive = passiveAttrBonus(player, key);
     return {
       key: key,
       name: ATTR_BY_KEY[key] ? ATTR_BY_KEY[key].name : key,
@@ -99,7 +196,8 @@
       tier: spec.tier,
       points: spec.points,
       gear: gear,
-      effectivePoints: spec.points + gear,
+      passive: passive,
+      effectivePoints: spec.points + gear + passive,
       dice: spec.tier + 'd10'
     };
   }
@@ -126,8 +224,10 @@
     const diceSum = sum(dice);
     const points = spec.points;
     const equip = equipmentBonus(actor, attrKey);
-    const base = diceSum + points + equip;
-    const correction = opts.combat ? correctionFor(actor, attrKey) : 1;
+    const passive = passiveAttrBonus(actor, attrKey);
+    const extra = Number(opts.extraPoints) || 0;
+    const base = diceSum + points + equip + passive + extra;
+    const correction = opts.combat ? correctionFor(actor, attrKey, opts.disabledCorrections) : 1;
     return {
       attrKey: attrKey,
       attrName: ATTR_BY_KEY[attrKey] ? ATTR_BY_KEY[attrKey].name : attrKey,
@@ -136,6 +236,8 @@
       diceSum: diceSum,
       points: points,
       equip: equip,
+      passive: passive,
+      extra: extra,
       base: base,
       correction: correction,
       total: floorNum(base * correction),
@@ -508,6 +610,7 @@
         lines.push('试炼通过：' + quest.title + ' 已完成。');
       }
     }
+    ensureSkills(state.player, state.world.star);
     addHistory(state, '提交任务：' + quest.title + '，奖励已结算。', 'good');
     return { ok: true, questId: quest.id, message: lines.join('；'), lines: lines };
   }
@@ -909,9 +1012,11 @@
       gold: start.gold,
       hp: 0
     };
+    player.baseAttrs = cloneAttrs(player.attrs);
+    player.skills = defaultSkills(1);
     player.hp = maxHp(player);
     const state = {
-      version: 3,
+      version: VERSION,
       screen: 'town',
       mode: 'normal',
       turn: 0,
@@ -946,7 +1051,7 @@
   }
 
   function isValidState(state) {
-    return !!(state && state.version === 3 && state.player && state.player.attrs &&
+    return !!(state && state.version === VERSION && state.player && state.player.attrs && state.player.skills &&
       state.world && state.world.guild && SCREENS.indexOf(state.screen) >= 0);
   }
 
@@ -957,6 +1062,28 @@
       raw.player.xp = Math.max(0, (Number(raw.player.xp) || 0) - (XP_TABLE[previousLevel - 1] || 0));
       raw.version = 3;
     }
+    if (raw.version !== 3 && raw.version !== VERSION) return null;
+    if (!raw.player || !raw.player.attrs || !raw.world || !raw.world.guild) return null;
+    raw.version = VERSION;
+    ensureSkills(raw.player, raw.world.star || 1);
+    ensureBaseAttrs(raw.player);
+    if (raw.screen === 'combat') {
+      const old = raw.combat;
+      if (!old) return null;
+      if (!old.buffs) {
+        // v0.3 保存的是打完的回合数。只补回合制字段，不重开战斗或重复发奖。
+        const current = createCombat(raw, old.enemyId, old.after);
+        if (!current) return null;
+        current.enemyHp = old.enemyHp;
+        current.enemyMaxHp = old.enemyMaxHp;
+        current.phase = old.phase;
+        current.rewards = old.rewards;
+        current.round = Math.max(1, old.round + (old.phase === 'fighting' ? 1 : 0));
+        raw.combat = current;
+        if (current.phase === 'fighting') current.enemyPlan = planEnemyTurn(raw);
+      }
+    }
+    raw.player.hp = Math.min(raw.player.hp, maxHp(raw.player));
     return isValidState(raw) ? raw : null;
   }
 
@@ -1254,8 +1381,43 @@
   /* ---------------- 战斗 ---------------- */
 
   function makeEnemyActor(def) {
-    return { name: def.name, attrs: def.attrs, corrections: def.corrections || {}, hpFactor: 1 };
+    return {
+      name: def.name,
+      attrs: def.attrs,
+      corrections: def.corrections || {},
+      hpFactor: 1,
+      skills: null,
+      equipment: null,
+      intro: def.intro || ''
+    };
   }
+
+  function cloneSkills(skills) {
+    const source = skills || {};
+    const levels = {};
+    Object.keys(source.levels || {}).forEach(function (id) { levels[id] = source.levels[id]; });
+    return {
+      levels: levels,
+      active: (source.active || []).slice(),
+      passive: (source.passive || []).slice()
+    };
+  }
+
+  function makeTrainingActor(state) {
+    const p = state.player;
+    return {
+      name: TRAINING.instructorName,
+      classId: p.classId,
+      className: p.className,
+      attrs: cloneAttrs(p.attrs),
+      equipment: Object.assign({}, p.equipment),
+      skills: cloneSkills(p.skills),
+      corrections: getCorrections(p),
+      hpFactor: hpFactorFor(p),
+      intro: '站在训练场另一端的教官，与你摆出了同样的架势。'
+    };
+  }
+
   function resolveAttack(attacker, defender) {
     const result = {};
     result.hitAtk = rollAttribute(attacker, 'agi', { combat: true });
@@ -1272,104 +1434,698 @@
     return result;
   }
 
-  function startCombat(state, enemyId, after) {
-    const def = ENEMIES[enemyId];
-    if (!def) return { ok: false, message: '找不到敌人。' };
-    state.combat = {
-      enemyId: enemyId,
-      enemyName: def.name,
-      enemyRank: def.rank,
-      enemyStage: def.stage,
-      enemyHp: def.hp,
-      enemyMaxHp: def.hp,
-      phase: 'fighting',
-      round: 0,
-      lastRound: null,
-      after: after || { kind: 'event' },
-      rewards: null
-    };
-    state.result = null;
-    state.screen = 'combat';
-    state.rollPanel = null;
-    if (state.combat.after.kind !== 'event') state.activeEvent = null;
-    addHistory(state, '战斗开始：' + def.name + '。' + def.intro, 'bad');
+  function combatActor(state, side) {
+    return side === 'player' ? state.player : state.combat.enemyActor;
+  }
+  function combatOther(side) { return side === 'player' ? 'enemy' : 'player'; }
+  function combatName(state, side) {
+    return side === 'player' ? state.player.name : state.combat.enemyName;
+  }
+  function combatHp(state, side) {
+    return side === 'player' ? state.player.hp : state.combat.enemyHp;
+  }
+  function combatMax(state, side) {
+    return side === 'player' ? maxHp(state.player) : state.combat.enemyMaxHp;
+  }
+  function setCombatHp(state, side, value) {
+    if (side === 'player') state.player.hp = clamp(value, 0, maxHp(state.player));
+    else state.combat.enemyHp = clamp(value, 0, state.combat.enemyMaxHp);
+  }
+  function combatPassiveValue(state, side, id) {
+    return passiveValue(combatActor(state, side), id);
+  }
+  function combatHasPassive(state, side, id) {
+    return slotHasSkill(combatActor(state, side), 'passive', id);
+  }
+  function combatRoll(state, side, attrKey, options) {
+    const c = state.combat;
+    const opts = Object.assign({}, options || {});
+    opts.combat = true;
+    opts.disabledCorrections = c.disabledCorrections[side];
+    if (attrKey === 'agi') opts.extraPoints = (Number(opts.extraPoints) || 0) + c.tempAgi[side];
+    return rollAttribute(combatActor(state, side), attrKey, opts);
+  }
+  function addTempAgi(state, side, amount) {
+    state.combat.tempAgi[side] += amount;
+  }
+  function healCombatActor(state, side, amount) {
+    const before = combatHp(state, side);
+    setCombatHp(state, side, before + amount);
+    return combatHp(state, side) - before;
+  }
+  function damageCombatActor(state, side, amount) {
+    const before = combatHp(state, side);
+    setCombatHp(state, side, before - amount);
+    return before - combatHp(state, side);
+  }
+  function stunActor(state, side, turns) {
+    state.combat.stunTurns[side] = Math.max(state.combat.stunTurns[side], turns || 1);
+  }
+  function correctionCandidates(state, side) {
+    const actor = combatActor(state, side);
+    const corrections = getCorrections(actor) || {};
+    const disabled = state.combat.disabledCorrections[side] || {};
+    return Object.keys(corrections).filter(function (key) {
+      return Number(corrections[key]) !== 1 && !disabled[key];
+    });
+  }
+  function decrementDisabled(map) {
+    Object.keys(map).forEach(function (key) {
+      map[key] -= 1;
+      if (map[key] <= 0) delete map[key];
+    });
+  }
+
+  function skillReadyForSide(state, side, skillId) {
+    const c = state.combat;
+    const actor = combatActor(state, side);
+    const def = SKILLS[skillId];
+    if (!def || def.type !== 'active') return false;
+    if (!slotHasSkill(actor, 'active', skillId)) return false;
+    if (skillLevel(actor, skillId) < 1) return false;
+    if (def.star > state.world.star) return false;
+    if ((c.cooldowns[side][skillId] || 0) > c.round) return false;
+    return true;
+  }
+
+  function skillUsableForSide(state, side, skillId) {
+    const c = state.combat;
+    if (!c || c.phase !== 'fighting') return { ok: false, reason: '战斗已经结束。' };
+    if (side === 'player') {
+      if (c.stunned.player) return { ok: false, reason: '你被眩晕了，这一回合无法行动。' };
+      if (c.usedActive.player >= MAX_ACTIVE_PER_TURN) return { ok: false, reason: '每回合最多使用一个主动技能。' };
+    } else {
+      if (c.stunned.enemy) return { ok: false, reason: '对手被眩晕了。' };
+      if (c.usedActive.enemy >= MAX_ACTIVE_PER_TURN) return { ok: false, reason: '对手本回合的主动技能已经用完。' };
+    }
+    const actor = combatActor(state, side);
+    const def = SKILLS[skillId];
+    if (!def || def.type !== 'active') return { ok: false, reason: '这不是主动技能。' };
+    if (!slotHasSkill(actor, 'active', skillId)) return { ok: false, reason: '这个技能没有装在主动槽里。' };
+    if (skillLevel(actor, skillId) < 1) return { ok: false, reason: '还没有学会这个技能。' };
+    if (def.star > state.world.star) return { ok: false, reason: '星级不足，无法使用这个技能。' };
+    if ((c.cooldowns[side][skillId] || 0) > c.round) return { ok: false, reason: '技能还在冷却中。' };
     return { ok: true };
   }
 
-  function moveText(attack, attackerName, defenderName) {
-    if (!attack.hit) return attackerName + '对' + defenderName + '未命中';
-    return attackerName + '对' + defenderName + (attack.crit ? '暴击' : '命中') + '，造成 ' + attack.finalDamage + ' 点伤害';
+  function summarizeAction(action) {
+    if (!action) return '';
+    if (action.kind === 'attack') {
+      const strikes = action.strikes || [];
+      const hits = strikes.filter(function (s) { return s.hit; }).length;
+      const crits = strikes.filter(function (s) { return s.crit; }).length;
+      let text = action.actorName + '使用「' + action.skillName + '」';
+      if (!hits) return text + '，没有命中' + action.targetName + '。';
+      text += '，命中 ' + hits + ' 次';
+      if (crits) text += '（其中暴击 ' + crits + ' 次）';
+      return text + '，造成 ' + (action.totalDamage || 0) + ' 点伤害。';
+    }
+    if (action.kind === 'heal') return action.actorName + '使用「' + action.skillName + '」，回复 ' + (action.healAmount || 0) + ' 点生命。';
+    if (action.kind === 'item') return action.actorName + '使用了「' + action.itemName + '」。';
+    if (action.kind === 'insight') return action.actorName + '使用「' + action.skillName + '」，看出了对手的打算。';
+    return action.actorName + '使用「' + action.skillName + '」。';
   }
 
-  function attack(state) {
-    if (state.screen !== 'combat' || !state.combat || state.combat.phase !== 'fighting') {
-      return { ok: false, message: '现在不能攻击。' };
-    }
+  function resolveStrike(state, attackerSide, defenderSide, options) {
     const c = state.combat;
-    const def = ENEMIES[c.enemyId];
-    const enemyActor = makeEnemyActor(def);
-    const player = state.player;
-    const before = { playerHp: player.hp, enemyHp: c.enemyHp };
-    const playerAttack = resolveAttack(player, enemyActor);
-    c.enemyHp = Math.max(0, c.enemyHp - (playerAttack.hit ? playerAttack.finalDamage : 0));
-    let enemyAttack = null;
-    if (c.enemyHp > 0) {
-      enemyAttack = resolveAttack(enemyActor, player);
-      if (enemyAttack.hit) player.hp = Math.max(0, player.hp - enemyAttack.finalDamage);
-    }
-    c.round += 1;
-    const round = {
-      round: c.round,
-      playerName: player.name,
-      enemyName: def.name,
-      playerAttack: playerAttack,
-      enemyAttack: enemyAttack,
-      playerHpBefore: before.playerHp,
-      playerHpAfter: player.hp,
-      enemyHpBefore: before.enemyHp,
-      enemyHpAfter: c.enemyHp
+    const opts = options || {};
+    const attacker = combatActor(state, attackerSide);
+    const defender = combatActor(state, defenderSide);
+    const result = {
+      attackerSide: attackerSide,
+      defenderSide: defenderSide,
+      attackerName: combatName(state, attackerSide),
+      defenderName: combatName(state, defenderSide),
+      hit: false,
+      crit: false,
+      finalDamage: 0,
+      parryActive: !!c.buffs[defenderSide].parry,
+      counter: false,
+      skillId: opts.skillId || null,
+      skillName: opts.skillId && SKILLS[opts.skillId] ? SKILLS[opts.skillId].name : '普通攻击'
     };
-    c.lastRound = round;
-    state.rollPanel = { kind: 'combat', round: round };
+    const parry = !!c.buffs[defenderSide].parry;
+    const counterStance = parry && c.buffs[defenderSide].counterStanceTurns > 0;
+    if (counterStance) {
+      result.counter = true;
+      const counterRoll = combatRoll(state, defenderSide, 'end');
+      const tough = combatPassiveValue(state, attackerSide, 'tough');
+      const counterDamage = Math.max(0, floorNum(counterRoll.total) - tough);
+      result.counterRoll = counterRoll;
+      result.counterDamage = counterDamage;
+      result.counterDealt = damageCombatActor(state, attackerSide, counterDamage);
+      result.finalDamage = 0;
+      result.summary = '被反击';
+      checkCombatOutcome(state);
+      return result;
+    }
 
-    let historyText = '第 ' + c.round + ' 回合：' + moveText(playerAttack, player.name, def.name);
-    if (enemyAttack) historyText += '；' + moveText(enemyAttack, def.name, player.name);
-    else historyText += '；' + def.name + '倒下了';
-    addHistory(state, historyText, 'neutral');
+    let hitAtk = combatRoll(state, attackerSide, 'agi');
+    if (opts.doubleHit) {
+      const first = hitAtk;
+      const second = combatRoll(state, attackerSide, 'agi');
+      result.hitAtkPair = [first, second];
+      hitAtk = second.total > first.total ? second : first;
+    }
+    const hitDef = combatRoll(state, defenderSide, parry ? 'end' : 'agi');
+    result.hitAtk = hitAtk;
+    result.hitDef = hitDef;
+    result.hit = !(hitDef.total >= hitAtk.total * 2);
+    if (!result.hit) {
+      result.summary = '未命中';
+      return result;
+    }
 
-    if (c.enemyHp <= 0) {
-      c.phase = 'victory';
-      const lines = [];
-      const oldXp = player.xp;
-      const levelUps = addXp(state, def.xp);
-      if (levelUps.length) {
-        lines.push('经验 +' + def.xp + '，升级到 Lv.' + player.level + '（属性点 +3，技能点 +1；经验从 0 重新积累）');
-      } else {
-        lines.push('经验 +' + def.xp + '（' + oldXp + ' → ' + player.xp + '）');
+    if (combatHasPassive(state, attackerSide, 'veteran')) {
+      const gain = combatPassiveValue(state, attackerSide, 'veteran');
+      addTempAgi(state, attackerSide, gain);
+      result.veteranGain = gain;
+    }
+
+    let dmgAtk = combatRoll(state, attackerSide, 'str');
+    if (opts.doubleDamage) {
+      const first = dmgAtk;
+      const second = combatRoll(state, attackerSide, 'str');
+      result.dmgAtkPair = [first, second];
+      dmgAtk = second.total > first.total ? second : first;
+    }
+    const dmgDef = combatRoll(state, defenderSide, parry ? 'str' : 'end');
+    result.dmgAtk = dmgAtk;
+    result.dmgDef = dmgDef;
+    result.baseDamage = Math.max(0, dmgAtk.total - dmgDef.total);
+    const critAtk = combatRoll(state, attackerSide, 'agi');
+    const critDef = combatRoll(state, defenderSide, 'end');
+    result.critAtk = critAtk;
+    result.critDef = critDef;
+    result.crit = critAtk.total >= critDef.total * 2;
+    const critMult = result.crit ? critMultiplierFor(attacker) : 1;
+    result.afterCrit = floorNum(result.baseDamage * critMult);
+    result.afterCoeff = floorNum(result.afterCrit * (opts.coeff || 1));
+    let damage = result.afterCoeff;
+    if (c.buffs[defenderSide].immovableTurns > 0) {
+      result.immovableBlocked = true;
+      damage = 0;
+    }
+    const tough = combatPassiveValue(state, defenderSide, 'tough');
+    if (tough) {
+      result.toughReduction = tough;
+      damage = Math.max(0, damage - tough);
+    }
+    result.finalDamage = damage;
+    result.dealt = damageCombatActor(state, defenderSide, damage);
+    if (damage > 0) {
+      if (combatHasPassive(state, attackerSide, 'bloodthirst')) {
+        const healed = healCombatActor(state, attackerSide, combatPassiveValue(state, attackerSide, 'bloodthirst'));
+        if (healed) result.bloodthirstHeal = healed;
       }
-      const gold = rollRange(def.gold[0], def.gold[1]);
-      const oldGold = player.gold;
-      player.gold += gold;
-      lines.push('金币 +' + gold + '（' + oldGold + ' → ' + player.gold + '）');
-      const oldMood = player.mood;
-      const moodApplied = changeMood(state, def.moodOnWin || 0);
-      if (moodApplied !== 0) lines.push('心情 ' + signed(moodApplied) + '（' + oldMood + ' → ' + player.mood + '，' + moodLabel(player.mood) + '）');
+      if (opts.stun) {
+        const turns = opts.stunTurns || 1;
+        stunActor(state, defenderSide, turns);
+        result.stunApplied = turns;
+      }
+    }
+    result.summary = '命中';
+    checkCombatOutcome(state);
+    return result;
+  }
+
+  function finishVictory(state) {
+    const c = state.combat;
+    if (!c || c.phase !== 'fighting') return;
+    c.phase = 'victory';
+    const p = state.player;
+    if (c.after && c.after.kind === 'training') {
+      const lines = [];
+      const oldCharm = p.attrs.cha.points;
+      const charmApplied = changeCharm(state, TRAINING.winCharm || 0);
+      if (charmApplied) lines.push('对练胜利：魅力 ' + signed(charmApplied) + '（' + oldCharm + ' → ' + p.attrs.cha.points + '）');
+      const oldXp = p.xp;
+      const levelUps = addXp(state, TRAINING.winXp || 0);
+      if (levelUps.length) {
+        lines.push('经验 +' + (TRAINING.winXp || 0) + '，升级到 Lv.' + p.level + '（属性点 +3，技能点 +1；经验从 0 重新积累）');
+      } else {
+        lines.push('经验 +' + (TRAINING.winXp || 0) + '（' + oldXp + ' → ' + p.xp + '）');
+      }
+      p.hp = maxHp(p);
+      lines.push('对练结束，生命已经回满。');
+      c.rewards = { lines: lines, levelUps: levelUps };
+      addHistory(state, '对练胜利。', 'good');
+      return;
+    }
+    const def = ENEMIES[c.enemyId];
+    const lines = [];
+    let xp = 0;
+    let gold = 0;
+    let moodApplied = 0;
+    let levelUps = [];
+    if (def) {
+      xp = def.xp || 0;
+      const oldXp = p.xp;
+      levelUps = addXp(state, xp);
+      if (levelUps.length) {
+        lines.push('经验 +' + xp + '，升级到 Lv.' + p.level + '（属性点 +3，技能点 +1；经验从 0 重新积累）');
+      } else {
+        lines.push('经验 +' + xp + '（' + oldXp + ' → ' + p.xp + '）');
+      }
+      gold = rollRange(def.gold[0], def.gold[1]);
+      const oldGold = p.gold;
+      p.gold += gold;
+      lines.push('金币 +' + gold + '（' + oldGold + ' → ' + p.gold + '）');
+      const oldMood = p.mood;
+      moodApplied = changeMood(state, def.moodOnWin || 0);
+      if (moodApplied !== 0) lines.push('心情 ' + signed(moodApplied) + '（' + oldMood + ' → ' + p.mood + '，' + moodLabel(p.mood) + '）');
       progressHuntQuests(state, def, lines);
       completeBossTrial(state, def, lines);
-      c.rewards = { xp: def.xp, gold: gold, mood: moodApplied, lines: lines, levelUps: levelUps };
       addHistory(state, '击败了' + def.name + '。', 'good');
-    } else if (player.hp <= 0) {
-      c.phase = 'defeat';
-      state.death = { kind: 'combat', enemyName: def.name, text: '你被' + def.name + '击倒在了地下城里。' };
-      addHistory(state, '你被' + def.name + '击倒了。', 'bad');
     }
-    return { ok: true, round: round, phase: c.phase };
+    c.rewards = { xp: xp, gold: gold, mood: moodApplied, lines: lines, levelUps: levelUps };
+  }
+
+  function finishDefeat(state) {
+    const c = state.combat;
+    if (!c || c.phase !== 'fighting') return;
+    c.phase = 'defeat';
+    if (c.after && c.after.kind === 'training') {
+      state.player.hp = maxHp(state.player);
+      c.rewards = { lines: ['对练失败，没有惩罚，生命已经回满。'] };
+      addHistory(state, '对练失败，没有损失。', 'neutral');
+      return;
+    }
+    state.death = { kind: 'combat', enemyName: c.enemyName, text: '你被' + c.enemyName + '击倒在了地下城里。' };
+    addHistory(state, '你被' + c.enemyName + '击倒了。', 'bad');
+  }
+
+  function checkCombatOutcome(state) {
+    const c = state.combat;
+    if (!c || c.phase !== 'fighting') return c ? c.phase : null;
+    if (c.enemyHp <= 0) { finishVictory(state); return 'victory'; }
+    if (state.player.hp <= 0) { finishDefeat(state); return 'defeat'; }
+    return 'fighting';
+  }
+
+  function planEnemyTurn(state) {
+    const c = state.combat;
+    const actor = c.enemyActor;
+    const active = actor.skills && Array.isArray(actor.skills.active)
+      ? actor.skills.active.filter(function (id) { return !!id; })
+      : [];
+    if (c.stunTurns.enemy > 0) return [{ kind: 'stunned' }];
+    if (!active.length) return c.training ? [] : [{ kind: 'basic' }];
+    const plan = [];
+    function has(id) { return active.indexOf(id) >= 0 && skillReadyForSide(state, 'enemy', id); }
+    function add(id) {
+      if (plan.length >= MAX_ACTIVE_PER_TURN || !has(id)) return false;
+      if (plan.some(function (step) { return step.skillId === id; })) return false;
+      plan.push({ kind: 'skill', skillId: id });
+      return true;
+    }
+    if (has('emergency_heal') && c.enemyHp < c.enemyMaxHp * 0.6) add('emergency_heal');
+    if (!c.buffs.enemy.immovableTurns && has('immovable')) add('immovable');
+    if (!c.buffs.enemy.counterStanceTurns && has('counter_stance')) add('counter_stance');
+    if (!c.buffs.enemy.parry && has('parry')) add('parry');
+    ['deadly_strike', 'quick_slash', 'charge', 'slash'].forEach(function (id) {
+      if (plan.length < MAX_ACTIVE_PER_TURN) add(id);
+    });
+    if (plan.length < MAX_ACTIVE_PER_TURN && has('taunt') && correctionCandidates(state, 'player').length) add('taunt');
+    return plan;
+  }
+
+  function startPlayerTurn(state) {
+    const c = state.combat;
+    c.usedActive.player = 0;
+    c.usedItems.player = 0;
+    c.buffs.player.parry = false;
+    if (c.buffs.player.counterStanceTurns > 0) c.buffs.player.counterStanceTurns -= 1;
+    if (c.buffs.player.immovableTurns > 0) c.buffs.player.immovableTurns -= 1;
+    c.stunned.player = c.stunTurns.player > 0;
+    c.enemyPlan = planEnemyTurn(state);
+  }
+
+  function startEnemyTurn(state) {
+    const c = state.combat;
+    c.usedActive.enemy = 0;
+    c.usedItems.enemy = 0;
+    c.buffs.enemy.parry = false;
+    if (c.buffs.enemy.counterStanceTurns > 0) c.buffs.enemy.counterStanceTurns -= 1;
+    if (c.buffs.enemy.immovableTurns > 0) c.buffs.enemy.immovableTurns -= 1;
+    c.stunned.enemy = c.stunTurns.enemy > 0;
+  }
+
+  function createCombat(state, enemyId, after) {
+    let actor;
+    let enemyName;
+    let enemyRank;
+    let enemyStage;
+    let startHp;
+    const resolvedAfter = after || { kind: 'event' };
+    if (enemyId === '__instructor__' && resolvedAfter.kind === 'training') {
+      actor = makeTrainingActor(state);
+      enemyName = actor.name;
+      enemyRank = '训练对手';
+      enemyStage = state.world.stage;
+      startHp = maxHp(actor);
+    } else {
+      const def = ENEMIES[enemyId];
+      if (!def) return null;
+      actor = makeEnemyActor(def);
+      enemyName = def.name;
+      enemyRank = def.rank;
+      enemyStage = def.stage;
+      startHp = def.hp;
+    }
+    return {
+      enemyId: enemyId,
+      enemyName: enemyName,
+      enemyRank: enemyRank,
+      enemyStage: enemyStage,
+      enemyActor: actor,
+      enemyHp: startHp,
+      enemyMaxHp: startHp,
+      phase: 'fighting',
+      round: 1,
+      after: resolvedAfter,
+      rewards: null,
+      actions: [],
+      lastAction: null,
+      enemyPlan: [],
+      buffs: {
+        player: { parry: false, counterStanceTurns: 0, immovableTurns: 0 },
+        enemy: { parry: false, counterStanceTurns: 0, immovableTurns: 0 }
+      },
+      tempAgi: { player: 0, enemy: 0 },
+      stunTurns: { player: 0, enemy: 0 },
+      cooldowns: { player: {}, enemy: {} },
+      usedActive: { player: 0, enemy: 0 },
+      usedItems: { player: 0, enemy: 0 },
+      disabledCorrections: { player: {}, enemy: {} },
+      stunned: { player: false, enemy: false },
+      insightRevealedRound: 0,
+      training: resolvedAfter.kind === 'training'
+    };
+  }
+
+  function startCombat(state, enemyId, after) {
+    const combat = createCombat(state, enemyId, after);
+    if (!combat) return { ok: false, message: '找不到敌人。' };
+    state.combat = combat;
+    state.result = null;
+    state.screen = 'combat';
+    state.rollPanel = null;
+    if (combat.after.kind !== 'event') state.activeEvent = null;
+    combat.enemyPlan = planEnemyTurn(state);
+    addHistory(state, '战斗开始：' + combat.enemyName + '。' + (combat.enemyActor.intro || ''), 'bad');
+    return { ok: true };
+  }
+
+  function executeSkillEffect(state, side, skillId, lvl) {
+    const c = state.combat;
+    const def = SKILLS[skillId];
+    const target = combatOther(side);
+    const action = {
+      side: side,
+      actorName: combatName(state, side),
+      targetName: combatName(state, target),
+      skillId: skillId,
+      skillName: def.name,
+      level: lvl,
+      kind: 'buff',
+      notes: [],
+      strikes: [],
+      totalDamage: 0,
+      hpBefore: { player: state.player.hp, enemy: c.enemyHp }
+    };
+
+    function strikeOnce(opts) {
+      const strike = resolveStrike(state, side, target, opts);
+      action.strikes.push(strike);
+      action.totalDamage += (strike.dealt || 0);
+      return strike;
+    }
+
+    if (skillId === 'slash' || skillId === 'deadly_strike' || skillId === 'charge' || skillId === 'quick_slash') {
+      action.kind = 'attack';
+      const coeff = def.coeff ? def.coeff[Math.min(lvl, def.coeff.length) - 1] : 1;
+      if (skillId === 'quick_slash') {
+        const maxHits = def.maxHits || 4;
+        for (let i = 0; i < maxHits && c.phase === 'fighting'; i += 1) {
+          const strike = strikeOnce({ skillId: skillId, coeff: coeff });
+          if (!strike.hit || strike.finalDamage <= 0 || strike.counter) break;
+        }
+      } else {
+        const opts = { skillId: skillId, coeff: coeff };
+        if (skillId === 'deadly_strike') {
+          opts.doubleHit = true;
+          opts.doubleDamage = true;
+        }
+        if (skillId === 'charge') {
+          opts.stun = true;
+          opts.stunTurns = def.stunTurns || 1;
+        }
+        strikeOnce(opts);
+      }
+      if (action.strikes.some(function (s) { return s.counter; })) {
+        action.notes.push('对手的反击姿态挡下了这次攻击并反击。');
+      }
+    } else if (skillId === 'parry') {
+      c.buffs[side].parry = true;
+      action.notes.push('进入招架：本回合受到攻击时以耐力抵挡命中、以力量减伤。');
+    } else if (skillId === 'counter_stance') {
+      c.buffs[side].counterStanceTurns = def.values[Math.min(lvl, def.values.length) - 1] || 1;
+      action.notes.push('进入反击姿态：' + c.buffs[side].counterStanceTurns + ' 回合内，招架会格挡并反击。');
+    } else if (skillId === 'immovable') {
+      c.buffs[side].immovableTurns = def.invulnerableTurns || 3;
+      action.notes.push('不动如山：接下来 ' + c.buffs[side].immovableTurns + ' 回合不会受到伤害。');
+    } else if (skillId === 'emergency_heal') {
+      const pct = def.healPct[Math.min(lvl, def.healPct.length) - 1] || 0.6;
+      const amount = floorNum(combatMax(state, side) * pct);
+      const before = combatHp(state, side);
+      setCombatHp(state, side, before + amount);
+      action.kind = 'heal';
+      action.healAmount = combatHp(state, side) - before;
+      action.notes.push('紧急疗伤：回复 ' + action.healAmount + ' HP（最大生命的 ' + Math.round(pct * 100) + '%）。');
+    } else if (skillId === 'insight') {
+      c.insightRevealedRound = c.round;
+      action.kind = 'insight';
+      action.plan = c.enemyPlan.slice();
+      action.notes.push('看破：看到对手本回合的打算。');
+    } else if (skillId === 'taunt') {
+      const selfRoll = combatRoll(state, side, 'int');
+      const targetRoll = combatRoll(state, target, 'int');
+      action.kind = 'debuff';
+      action.rolls = { self: selfRoll, target: targetRoll };
+      if (targetRoll.total > selfRoll.total) {
+        const candidates = correctionCandidates(state, target);
+        if (candidates.length) {
+          const key = candidates[Math.floor(rand01() * candidates.length)];
+          c.disabledCorrections[target][key] = def.debuffTurns || 3;
+          action.debuff = { attrKey: key, attrName: ATTR_BY_KEY[key] ? ATTR_BY_KEY[key].name : key, turns: def.debuffTurns || 3 };
+          action.notes.push('嘲讽成功：对手的' + action.debuff.attrName + '补正失效 ' + action.debuff.turns + ' 回合。');
+        } else {
+          action.notes.push('嘲讽成功，但对手已经没有可失效的属性补正。');
+        }
+      } else {
+        action.notes.push('嘲讽失败：对手的智力判定没有高过你。');
+      }
+    } else {
+      action.notes.push('这个技能还没有实现效果。');
+    }
+    action.hpAfter = { player: state.player.hp, enemy: c.enemyHp };
+    checkCombatOutcome(state);
+    action.summary = summarizeAction(action);
+    addHistory(state, action.summary, side === 'player' ? 'neutral' : 'bad');
+    return action;
+  }
+
+  function useSkillForSide(state, side, skillId) {
+    const check = skillUsableForSide(state, side, skillId);
+    if (!check.ok) return { ok: false, message: check.reason };
+    const c = state.combat;
+    const actor = combatActor(state, side);
+    const def = SKILLS[skillId];
+    const lvl = skillLevel(actor, skillId);
+    const cooldown = def.cooldown[Math.min(lvl, def.cooldown.length) - 1] || 0;
+    c.cooldowns[side][skillId] = c.round + cooldown + 1;
+    c.usedActive[side] += 1;
+    const action = executeSkillEffect(state, side, skillId, lvl);
+    c.actions.push(action);
+    if (c.actions.length > 40) c.actions.shift();
+    c.lastAction = action;
+    state.rollPanel = { kind: 'combat', turn: c.round, action: action };
+    return { ok: true, action: action };
+  }
+
+  function performBasicAttack(state, side) {
+    const c = state.combat;
+    const target = combatOther(side);
+    const action = {
+      side: side,
+      actorName: combatName(state, side),
+      targetName: combatName(state, target),
+      skillId: null,
+      skillName: '普通攻击',
+      level: 1,
+      kind: 'attack',
+      notes: [],
+      strikes: [],
+      totalDamage: 0,
+      hpBefore: { player: state.player.hp, enemy: c.enemyHp }
+    };
+    const strike = resolveStrike(state, side, target, { coeff: 1 });
+    action.strikes.push(strike);
+    action.totalDamage += (strike.dealt || 0);
+    action.hpAfter = { player: state.player.hp, enemy: c.enemyHp };
+    action.summary = summarizeAction(action);
+    c.actions.push(action);
+    if (c.actions.length > 40) c.actions.shift();
+    c.lastAction = action;
+    state.rollPanel = { kind: 'combat', turn: c.round, action: action };
+    addHistory(state, action.summary, side === 'player' ? 'neutral' : 'bad');
+    return action;
+  }
+
+  function useActiveSkill(state, skillId) {
+    if (state.screen !== 'combat' || !state.combat || state.combat.phase !== 'fighting') {
+      return { ok: false, message: '现在不能使用技能。' };
+    }
+    const check = skillUsableForSide(state, 'player', skillId);
+    if (!check.ok) return { ok: false, message: check.reason };
+    const res = useSkillForSide(state, 'player', skillId);
+    if (!res.ok) return { ok: false, message: res.message };
+    return {
+      ok: true,
+      action: res.action,
+      screen: state.screen,
+      phase: state.combat ? state.combat.phase : state.screen,
+      message: res.action.summary
+    };
+  }
+
+  function useCombatItem(state, itemId) {
+    if (state.screen !== 'combat' || !state.combat || state.combat.phase !== 'fighting') {
+      return { ok: false, message: '现在不能使用物品。' };
+    }
+    const c = state.combat;
+    if (c.stunned.player) return { ok: false, message: '你被眩晕了，这一回合无法行动。' };
+    if (c.usedItems.player >= 1) return { ok: false, message: '每回合最多使用一个道具。' };
+    const item = ITEMS[itemId];
+    if (!item || item.kind !== 'consumable' || !hasItem(state, itemId)) {
+      return { ok: false, message: '行囊里没有这个物品。' };
+    }
+    if (item.effect && item.effect.heal && state.player.hp >= maxHp(state.player)) {
+      return { ok: false, message: 'HP 已经是满的。' };
+    }
+    const action = {
+      side: 'player',
+      actorName: state.player.name,
+      targetName: c.enemyName,
+      itemId: itemId,
+      itemName: item.name,
+      skillId: null,
+      skillName: item.name,
+      kind: 'item',
+      notes: [],
+      hpBefore: { player: state.player.hp, enemy: c.enemyHp }
+    };
+    removeItem(state, itemId, 1);
+    if (item.effect && item.effect.heal) {
+      const healed = healCombatActor(state, 'player', item.effect.heal);
+      action.healAmount = healed;
+      action.notes.push('回复 ' + healed + ' 点生命。');
+    } else if (item.effect && item.effect.damage) {
+      const dealt = damageCombatActor(state, 'enemy', item.effect.damage);
+      action.damage = dealt;
+      action.notes.push('造成 ' + dealt + ' 点伤害。');
+    } else {
+      action.notes.push('这个道具在战斗中暂时没有效果。');
+    }
+    c.usedItems.player += 1;
+    action.hpAfter = { player: state.player.hp, enemy: c.enemyHp };
+    checkCombatOutcome(state);
+    action.summary = summarizeAction(action);
+    c.actions.push(action);
+    if (c.actions.length > 40) c.actions.shift();
+    c.lastAction = action;
+    state.rollPanel = { kind: 'combat', turn: c.round, action: action };
+    addHistory(state, action.summary, 'neutral');
+    return { ok: true, action: action, screen: state.screen, phase: c.phase, message: action.summary };
+  }
+
+  function endTurn(state) {
+    if (state.screen !== 'combat' || !state.combat || state.combat.phase !== 'fighting') {
+      return { ok: false, message: '现在不能结束回合。' };
+    }
+    const c = state.combat;
+    const wasStunned = c.stunned.player;
+    if (wasStunned) {
+      c.stunTurns.player = Math.max(0, c.stunTurns.player - 1);
+      c.stunned.player = false;
+      addHistory(state, state.player.name + '被眩晕，跳过了这一回合。', 'bad');
+    }
+    decrementDisabled(c.disabledCorrections.player);
+    startEnemyTurn(state);
+    const actions = [];
+    if (c.phase === 'fighting') {
+      if (c.stunned.enemy) {
+        c.stunTurns.enemy = Math.max(0, c.stunTurns.enemy - 1);
+        c.stunned.enemy = false;
+        addHistory(state, c.enemyName + '被眩晕，无法行动。', 'good');
+      } else {
+        const plan = c.enemyPlan || [];
+        for (let i = 0; i < plan.length; i += 1) {
+          if (c.phase !== 'fighting') break;
+          const step = plan[i];
+          if (step.kind === 'skill') {
+            const res = useSkillForSide(state, 'enemy', step.skillId);
+            if (res.ok) actions.push(res.action);
+          } else if (step.kind === 'basic') {
+            actions.push(performBasicAttack(state, 'enemy'));
+          }
+        }
+      }
+      decrementDisabled(c.disabledCorrections.enemy);
+    }
+    if (c.phase === 'fighting') {
+      c.round += 1;
+      startPlayerTurn(state);
+    }
+    return {
+      ok: true,
+      actions: actions,
+      screen: state.screen,
+      phase: c.phase,
+      message: actions.length ? actions[actions.length - 1].summary : (wasStunned ? '你被眩晕，跳过了回合。' : '你选择结束回合。')
+    };
+  }
+
+  function canFleeCombat(state) {
+    const c = state.combat;
+    return !!(state.screen === 'combat' && c && c.phase === 'fighting' && !c.training && !c.stunned.player && c.round >= 3);
+  }
+
+  // 镜像双方可能都无法击穿对方的防御。认输走原来的对练失败结算。
+  function yieldTraining(state) {
+    const c = state.combat;
+    if (state.screen !== 'combat' || !c || !c.training || c.after.kind !== 'training' || c.phase !== 'fighting') {
+      return { ok: false, message: '当前不在对练中。' };
+    }
+    finishDefeat(state);
+    return continueCombat(state);
   }
 
   function continueCombat(state) {
     if (state.screen !== 'combat' || !state.combat) return { ok: false, message: '现在没有战斗。' };
     const c = state.combat;
     if (c.phase === 'fighting') return { ok: false, message: '战斗还没有结束。' };
+    const after = c.after || { kind: 'event' };
+    if (after.kind === 'training') {
+      state.combat = null;
+      state.activeEvent = null;
+      state.result = null;
+      state.death = null;
+      state.screen = 'training';
+      addHistory(state, '对练结束，你回到了训练场。', 'system');
+      return { ok: true, screen: 'training' };
+    }
     if (c.phase === 'defeat') {
       state.combat = null;
       state.activeEvent = null;
@@ -1378,14 +2134,13 @@
       addHistory(state, '你倒下了。本局冒险结束。', 'bad');
       return { ok: true, screen: 'dead' };
     }
-    const after = c.after || { kind: 'event' };
     const enemyName = c.enemyName || '敌人';
     state.combat = null;
     if (after.kind === 'dev') {
       state.activeEvent = null;
       state.result = null;
+      const allowed = ['town', 'guild', 'smith', 'inn', 'shop', 'training', 'explore', 'camp'];
       const back = after.returnScreen || 'town';
-      const allowed = ['town', 'guild', 'smith', 'inn', 'shop', 'explore', 'camp'];
       state.screen = allowed.indexOf(back) >= 0 ? back : 'town';
       addHistory(state, '开发者战斗测试结束。', 'system');
       return { ok: true, screen: state.screen };
@@ -1422,7 +2177,11 @@
       return { ok: false, message: '现在没有可以逃跑的战斗。' };
     }
     const c = state.combat;
-    if (c.round < 2) {
+    if (c.training) {
+      return { ok: false, message: '训练场对练不能逃跑，输了也没有惩罚。' };
+    }
+    if (c.stunned.player) return { ok: false, message: '你被眩晕了，这一回合无法行动。' };
+    if (c.round < 3) {
       return { ok: false, message: '战斗经过两个回合后，第 3 回合起才能逃跑。' };
     }
 
@@ -1492,6 +2251,7 @@
     };
   }
 
+
   /* ---------------- 城镇、子界面与地下城流转 ---------------- */
 
   function openInn(state) {
@@ -1515,8 +2275,32 @@
     state.screen = 'smith';
     return { ok: true };
   }
+  function openTraining(state) {
+    if (state.screen !== 'town') return { ok: false };
+    state.screen = 'training';
+    return { ok: true };
+  }
+  function practiceBlocker(player) {
+    // 教官照搬当前技能，双方均无法直接造成伤害时，对练永远不会结束。
+    if (!player.skills.active.some(function (id) { return id && SKILLS[id].coeff; })) {
+      return '请先装备「挥砍」等能直接造成伤害的技能。';
+    }
+    if (player.gold < TRAINING.practiceCost) return '金币不够，对练需要 ' + TRAINING.practiceCost + ' 金币。';
+    return '';
+  }
+  function startTrainingBattle(state) {
+    if (state.screen !== 'training') return { ok: false, message: '现在不在训练场。' };
+    const reason = practiceBlocker(state.player);
+    if (reason) return { ok: false, message: reason };
+    const oldGold = state.player.gold;
+    const res = startCombat(state, '__instructor__', { kind: 'training' });
+    if (!res.ok) return res;
+    state.player.gold -= TRAINING.practiceCost;
+    addHistory(state, '训练场：花费 ' + TRAINING.practiceCost + ' 金币，与' + TRAINING.instructorName + '对练。', 'system');
+    return { ok: true, screen: 'combat', gold: oldGold - state.player.gold };
+  }
   function leaveTownSubscreen(state) {
-    if (['inn', 'shop', 'guild', 'smith'].indexOf(state.screen) < 0) return { ok: false };
+    if (['inn', 'shop', 'guild', 'smith', 'training'].indexOf(state.screen) < 0) return { ok: false };
     state.screen = 'town';
     return { ok: true };
   }
@@ -1715,6 +2499,183 @@
     return { ok: true, oldMax: oldMax, newMax: newMax };
   }
 
+  /* ---------------- 技能与训练场 ---------------- */
+
+  function canEditSkillSlots(state) {
+    return !!(state && SKILL_EDIT_SCREENS.indexOf(state.screen) >= 0);
+  }
+
+  function skillSpentPoints(player) {
+    let spent = 0;
+    Object.keys((player.skills && player.skills.levels) || {}).forEach(function (id) {
+      const level = Math.max(0, Math.trunc(Number(player.skills.levels[id]) || 0));
+      spent += Math.max(0, level - (id === 'slash' ? 1 : 0));
+    });
+    return spent;
+  }
+
+  function attributeSpentPoints(player) {
+    ensureBaseAttrs(player);
+    let spent = 0;
+    ['str', 'int', 'agi', 'end'].forEach(function (key) {
+      const cur = player.attrs[key];
+      const base = player.baseAttrs[key];
+      spent += Math.max(0, (cur.tier - base.tier) * 5 + (cur.points - base.points));
+    });
+    // 恰好 5 点升阶后会保留 1 点。该保底点不能再洗成可分配点数。
+    const earned = (player.level - CLASSES.warrior.starting.level) * 3;
+    return Math.min(spent, Math.max(0, earned - player.unspentAttr));
+  }
+
+  function getSkillView(state) {
+    const p = state.player;
+    ensureSkills(p, state.world.star);
+    const training = state.screen === 'training';
+    const reason = training ? practiceBlocker(p) : '';
+    return {
+      star: state.world.star,
+      unspentSkill: p.unspentSkill,
+      activeCap: activeSlotCapacity(state.world.star),
+      passiveCap: passiveSlotCapacity(state.world.star),
+      active: p.skills.active.slice(),
+      passive: p.skills.passive.slice(),
+      editable: canEditSkillSlots(state),
+      training: training,
+      canPractice: training && !reason,
+      practiceReason: reason,
+      practiceCost: TRAINING.practiceCost,
+      skillResetCost: TRAINING.skillResetCost,
+      attrResetCost: TRAINING.attrResetCost,
+      canResetSkills: training && p.gold >= TRAINING.skillResetCost && skillSpentPoints(p) > 0,
+      canResetAttributes: training && p.gold >= TRAINING.attrResetCost && attributeSpentPoints(p) > 0,
+      columns: SKILL_COLUMNS.map(function (column) {
+        return {
+          key: column.key,
+          label: column.label,
+          hint: column.hint,
+          skills: Object.keys(SKILLS).filter(function (id) {
+            return SKILLS[id].column === column.key;
+          }).map(function (id) {
+            const def = SKILLS[id];
+            const level = skillLevel(p, id);
+            const slots = def.type === 'active' ? p.skills.active : p.skills.passive;
+            return {
+              id: def.id,
+              name: def.name,
+              type: def.type,
+              column: def.column,
+              star: def.star,
+              description: def.description,
+              cooldown: def.cooldown || null,
+              level: level,
+              maxLevel: MAX_SKILL_LEVEL,
+              learned: level > 0,
+              equipped: slots.indexOf(id) >= 0,
+              starLocked: def.star > state.world.star,
+              canLearn: training && level === 0 && def.star <= state.world.star && p.unspentSkill > 0,
+              canUpgrade: training && level >= 1 && level < MAX_SKILL_LEVEL && def.star <= state.world.star && p.unspentSkill > 0
+            };
+          })
+        };
+      })
+    };
+  }
+
+  function learnSkill(state, skillId) {
+    if (state.screen !== 'training') return { ok: false, message: '技能只能在训练场学习或升级。' };
+    const p = state.player;
+    ensureSkills(p, state.world.star);
+    const def = SKILLS[skillId];
+    if (!def) return { ok: false, message: '没有这个技能。' };
+    if (def.star > state.world.star) {
+      return { ok: false, message: '需要达到' + (STAR_LABELS[def.star] || def.star + '星') + '才能学习。' };
+    }
+    const level = skillLevel(p, skillId);
+    if (level >= MAX_SKILL_LEVEL) return { ok: false, message: '这个技能已经满级。' };
+    if (p.unspentSkill <= 0) return { ok: false, message: '没有可用的技能点。' };
+    p.unspentSkill -= 1;
+    p.skills.levels[skillId] = level + 1;
+    let equipped = false;
+    if (level === 0) {
+      const slots = def.type === 'active' ? p.skills.active : p.skills.passive;
+      const empty = slots.indexOf(null);
+      if (empty >= 0) {
+        slots[empty] = skillId;
+        equipped = true;
+      }
+    }
+    const label = level === 0 ? '学会' : '升到 Lv.' + (level + 1);
+    addHistory(state, '训练场：' + def.name + ' ' + label + '。', 'good');
+    return { ok: true, skillId: skillId, level: level + 1, equipped: equipped, message: def.name + ' ' + label + '。' };
+  }
+
+  function setSkillSlot(state, type, index, skillId) {
+    if (!canEditSkillSlots(state)) return { ok: false, message: '只能在城镇安全区或中立营地整理技能槽。' };
+    if (type !== 'active' && type !== 'passive') return { ok: false, message: '没有这种技能槽。' };
+    const p = state.player;
+    ensureSkills(p, state.world.star);
+    const slots = p.skills[type];
+    const idx = Math.trunc(Number(index));
+    if (!Number.isFinite(idx) || idx < 0 || idx >= slots.length) return { ok: false, message: '没有这个技能槽。' };
+    if (!skillId) {
+      if (!slots[idx]) return { ok: true, message: '这个槽位已经是空的。' };
+      const oldId = slots[idx];
+      slots[idx] = null;
+      p.hp = Math.min(p.hp, maxHp(p));
+      addHistory(state, '技能槽调整：卸下' + (SKILLS[oldId] ? SKILLS[oldId].name : '技能') + '。', 'system');
+      return { ok: true, message: '已卸下。' };
+    }
+    const def = SKILLS[skillId];
+    if (!def || def.type !== type) return { ok: false, message: '这个技能不能放进这种槽位。' };
+    if (skillLevel(p, skillId) < 1) return { ok: false, message: '还没有学会这个技能。' };
+    if (def.star > state.world.star) return { ok: false, message: '星级不足。' };
+    const existing = slots.indexOf(skillId);
+    if (existing === idx) return { ok: true, message: '技能已经在这个槽位。' };
+    if (existing >= 0) {
+      const old = slots[idx];
+      slots[idx] = skillId;
+      slots[existing] = old;
+      addHistory(state, '技能槽调整：' + def.name + '与另一个槽位互换。', 'system');
+    } else {
+      slots[idx] = skillId;
+      addHistory(state, '技能槽调整：装上' + def.name + '。', 'system');
+    }
+    p.hp = Math.min(p.hp, maxHp(p));
+    return { ok: true, message: '技能槽已更新。' };
+  }
+
+  function resetSkills(state) {
+    if (state.screen !== 'training') return { ok: false, message: '技能洗点只能在训练场进行。' };
+    const p = state.player;
+    ensureSkills(p, state.world.star);
+    const spent = skillSpentPoints(p);
+    if (spent <= 0) return { ok: false, message: '没有需要洗掉的技能点。' };
+    if (p.gold < TRAINING.skillResetCost) return { ok: false, message: '金币不够，技能洗点需要 ' + TRAINING.skillResetCost + ' 金币。' };
+    p.gold -= TRAINING.skillResetCost;
+    p.unspentSkill += spent;
+    p.skills = defaultSkills(state.world.star);
+    p.hp = Math.min(p.hp, maxHp(p));
+    addHistory(state, '训练场：花费 ' + TRAINING.skillResetCost + ' 金币，技能点已洗回。', 'system');
+    return { ok: true, message: '已洗掉技能，返还 ' + spent + ' 点技能点。', refunded: spent };
+  }
+
+  function resetAttributes(state) {
+    if (state.screen !== 'training') return { ok: false, message: '属性洗点只能在训练场进行。' };
+    const p = state.player;
+    ensureBaseAttrs(p);
+    const spent = attributeSpentPoints(p);
+    if (spent <= 0) return { ok: false, message: '没有需要洗掉的属性点。' };
+    if (p.gold < TRAINING.attrResetCost) return { ok: false, message: '金币不够，属性洗点需要 ' + TRAINING.attrResetCost + ' 金币。' };
+    ['str', 'int', 'agi', 'end'].forEach(function (key) {
+      p.attrs[key] = { tier: p.baseAttrs[key].tier, points: p.baseAttrs[key].points };
+    });
+    p.unspentAttr += spent;
+    p.hp = Math.min(p.hp, maxHp(p));
+    p.gold -= TRAINING.attrResetCost;
+    addHistory(state, '训练场：花费 ' + TRAINING.attrResetCost + ' 金币，属性点已洗回。', 'system');
+    return { ok: true, message: '已洗掉属性，返还 ' + spent + ' 点属性点。', refunded: spent };
+  }
+
   /* ---------------- 开发者模式 ---------------- */
 
   function devAdjustXp(state, delta) {
@@ -1806,7 +2767,7 @@
   function devStartBattle(state, enemyId) {
     const def = ENEMIES[enemyId];
     if (!def) return { ok: false, message: '找不到敌人。' };
-    const allowed = ['town', 'guild', 'smith', 'inn', 'shop', 'explore', 'camp'];
+    const allowed = ['town', 'guild', 'smith', 'inn', 'shop', 'training', 'explore', 'camp'];
     const back = state.screen;
     if (allowed.indexOf(back) < 0) return { ok: false, message: '当前场景不能开始测试战斗。' };
     state.activeEvent = null;
@@ -1819,7 +2780,8 @@
   }
 
   return {
-    VERSION: 3,
+    VERSION: 4,
+    MAX_ACTIVE_PER_TURN,
     ATTRIBUTES, MOOD_BANDS, ZONES, EQUIP_SLOTS, GEAR_SLOT_LABELS, STAR_LABELS, CLASSES, ITEMS,
     GEAR_CATALOG, GEAR_BY_BONUS, ENEMIES, EVENTS, DUNGEONS, GUILD_QUESTS,
     POTION_TIERS, XP_TABLE, CHECK_CHARMS, CONSTANTS,
@@ -1833,10 +2795,13 @@
     getForgeCandidates, getForgePreview, forgeItems,
     startNextEvent, previewOption, optionRequirementsMet, optionRequirementText,
     chooseOption, continueResult, finishEvent,
-    resolveAttack, startCombat, attack, fleeCombat, continueCombat,
-    openInn, openShop, openGuild, openSmith, leaveTownSubscreen, restAtInn,
+    resolveAttack, resolveStrike, startCombat, useActiveSkill, useCombatItem, endTurn,
+    canFleeCombat, fleeCombat, continueCombat,
+    openInn, openShop, openGuild, openSmith, openTraining, leaveTownSubscreen, restAtInn,
+    startTrainingBattle, yieldTraining,
     canSaveManual, canManageEquipment, canSpendAttributes, canRankUp, canUsePotion,
     equipItem, unequipItem, usePotion, allocateAttribute, rankUp,
+    getSkillView, learnSkill, setSkillSlot, resetSkills, resetAttributes, canEditSkillSlots,
     enterDungeon, returnToTown, leaveCamp, campRest, canEnterBossRoom,
     devAdjustXp, devSetLevel, devAdjustAttribute, devHeal, devAddGear, devRemoveItem,
     devEnterFloor, devStartBattle,

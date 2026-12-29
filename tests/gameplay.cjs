@@ -22,6 +22,9 @@ async function play(browser, [width, height]) {
     root.locator('[data-action="' + action + '"]' + filter + ':visible').first();
   const tap = (...args) => button(...args).tap();
   const close = () => tap('close-modal', '', modal);
+  const skill = id => button('use-skill', '[data-skill="' + id + '"]');
+  const potion = () => button('use-combat-item', '[data-item="healing_potion"]');
+  const selectGroup = group => modal.locator('[data-skill-group="' + group + '"]').tap();
   const read = (key = 'auto') => page.evaluate(k =>
     JSON.parse(localStorage.getItem('adventure-book.v02.' + k))?.state, key);
   const screen = async expected => {
@@ -57,21 +60,87 @@ async function play(browser, [width, height]) {
     await enter();
     await tap('explore-next');
     await page.evaluate(() => {
-      // 令战士失手、弓手命中，第二回合后可以选择逃跑或继续战斗。
-      const rolls = [0.01, 0.99, 0.99, 0.01, 0.99, 0.01, 0.99, 0.01];
+      // 战士主动跳过回合，弓手掷高点、战士掷低点。第三回合可以选择逃跑。
+      const rolls = [0.99, 0.01];
       let i = 0;
       window.AdventureEngine.setRng(() => rolls[i++ % rolls.length]);
     });
-    await tap('attack');
+    await tap('end-turn');
     assert.ok(await button('flee-combat').isDisabled());
-    await tap('attack');
-    assert.equal((await screen('combat')).combat.round, 2);
+    await tap('end-turn');
+    assert.equal((await screen('combat')).combat.round, 3);
+    assert.ok(await button('flee-combat').isEnabled());
+  };
+  const practice = async () => {
+    await tap('open-training');
+    const before = await screen('training');
+    await tap('open-skills', '', page.locator('#story-panel'));
+    await tap('learn-skill', '[data-skill="slash"]', modal);
+    await tap('learn-skill', '[data-skill="charge"]', modal);
+    await selectGroup('slots');
+    await tap('skill-unequip', '[data-type="active"][data-index="1"]', modal);
+    assert.deepEqual((await read()).player.skills.active, ['slash', null]);
+    await selectGroup('attack');
+    await tap('skill-equip', '[data-skill="charge"]', modal);
+    await selectGroup('passive');
+    await tap('learn-skill', '[data-skill="tough"]', modal);
+    const trained = await screen('training');
+    assert.deepEqual(trained.player.skills.levels, { slash: 2, charge: 1, tough: 1 });
+    assert.deepEqual(trained.player.skills.active, ['slash', 'charge']);
+    assert.deepEqual(trained.player.skills.passive, ['tough']);
+    assert.equal(trained.player.unspentSkill, before.player.unspentSkill - 3);
+    await close();
+    await tap('train-practice');
+    const start = await screen('combat');
+    assert.equal(start.player.gold, trained.player.gold - 50);
+    assert.ok(start.combat.training);
+    assert.deepEqual(start.combat.enemyActor.skills, trained.player.skills);
+    await skill('slash').tap();
+    assert.ok(await skill('charge').isDisabled());
+    await tap('end-turn');
+    assert.ok((await read()).combat.stunned.player);
+    assert.ok(await skill('charge').isDisabled());
+    assert.ok(await potion().isDisabled());
+    await tap('end-turn');
+    const hurt = await screen('combat');
+    assert.equal(hurt.combat.round, 3);
+    assert.ok(!hurt.combat.stunned.player);
+    await potion().tap();
+    await skill('slash').tap();
+    const healed = await read();
+    assert.ok(healed.player.hp > hurt.player.hp);
+    assert.equal(healed.combat.usedItems.player, 1);
+    assert.equal(healed.combat.usedActive.player, 1);
+    assert.ok(await potion().isDisabled());
+    assert.ok(await skill('charge').isDisabled());
+    await resume();
+    await tap('end-turn');
+    await skill('charge').tap();
+    assert.equal((await read()).combat.stunTurns.enemy, 1);
+    const health = (await read()).player.hp;
+    await tap('end-turn');
+    assert.equal((await read()).player.hp, health);
+    for (let i = 0; i < 12 && (await read()).combat.phase === 'fighting'; i++) {
+      if (await skill('slash').isEnabled()) await skill('slash').tap();
+      else if (await skill('charge').isEnabled()) await skill('charge').tap();
+      else await tap('end-turn');
+    }
+    assert.equal((await read()).combat.phase, 'victory');
+    await tap('continue-combat');
+    const result = await screen('training');
+    assert.equal(result.player.hp, start.combat.enemyMaxHp);
+    assert.equal(result.player.gold, start.player.gold);
+    assert.equal(result.player.xp, start.player.xp + 5);
+    assert.equal(result.combat, null);
+    await tap('leave-subscreen');
   };
 
   try {
     await load();
     await tap('new-game');
     const initial = await screen('town');
+    assert.equal(initial.version, 4);
+    assert.deepEqual(initial.player.skills.active, ['slash', null]);
     await tap('open-help');
     await close();
     await tap('open-character', '', page.locator('.pocket-nav'));
@@ -146,15 +215,28 @@ async function play(browser, [width, height]) {
       await tap('explore-next');
       if (node < 2) {
         await screen('combat');
-        await tap('attack');
-        assert.equal((await read()).combat.round, 1);
+        assert.ok(await potion().isDisabled());
+        await skill('slash').tap();
+        const first = (await read()).combat;
+        assert.equal(first.round, 1);
+        assert.equal(first.cooldowns.player.slash, 3);
+        assert.ok(await skill('slash').isDisabled());
         if (node === 0) {
+          await tap('open-skills', '', page.locator('.pocket-nav'));
+          assert.equal(await modal.locator('[data-action="skill-unequip"], [data-action="learn-skill"]').count(), 0);
+          await close();
           await tap('open-save');
           assert.equal(await modal.locator('[data-action="save-slot"], [data-action="load-slot"]').count(), 0);
           await close();
           await resume();
         }
-        await tap('attack');
+        for (let next = 3; next <= 9; next += 2) {
+          await tap('end-turn');
+          assert.ok(await skill('slash').isDisabled());
+          await tap('end-turn');
+          assert.equal((await read()).combat.round, next);
+          await skill('slash').tap();
+        }
         assert.equal((await read()).combat.phase, 'victory');
         await tap('continue-combat');
       } else if (node === 4) {
@@ -186,6 +268,7 @@ async function play(browser, [width, height]) {
     await tap('rankup', '[data-attr="str"]');
     assert.equal((await read()).player.attrs.str.tier, 2);
     await close();
+    await practice();
 
     await tap('open-save');
     await tap('save-slot', '[data-slot="5"]');
@@ -213,7 +296,7 @@ async function play(browser, [width, height]) {
     await tap('open-save');
     await tap('load-slot', '[data-slot="5"]');
     await adverseBattle();
-    for (let i = 0; i < 3; i++) await tap('attack');
+    for (let i = 0; i < 3; i++) await tap('end-turn');
     assert.equal((await read()).combat.phase, 'defeat');
     await tap('continue-combat');
     await screen('dead');

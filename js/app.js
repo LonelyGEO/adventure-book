@@ -210,10 +210,13 @@
   function rollMini(roll) {
     if (!roll) return '';
     const equip = roll.equip ? ' + 装备 ' + roll.equip : '';
+    const passive = roll.passive ? ' + 被动 ' + roll.passive : '';
+    const extraLabel = roll.attrKey === 'agi' ? '临时敏捷' : '临时';
+    const extra = roll.extra ? ' + ' + extraLabel + ' ' + roll.extra : '';
     const corr = roll.correction !== 1 ? ' ×' + roll.correction : '';
     return '<span class="roll-inline">' +
       diceChips(roll.dice, 'die-chip') +
-      '<span class="roll-math">+ 点 ' + roll.points + equip + corr + ' = <b>' + roll.total + '</b></span>' +
+      '<span class="roll-math">+ 点 ' + roll.points + equip + passive + extra + corr + ' = <b>' + roll.total + '</b></span>' +
       '</span>';
   }
   function stageDef(s) {
@@ -231,6 +234,8 @@
     if (s.screen === 'shop') return '灰灯镇 · 杂货铺';
     if (s.screen === 'guild') return '灰灯镇 · 冒险公会';
     if (s.screen === 'smith') return '灰灯镇 · 铁匠铺';
+    if (s.screen === 'training') return '灰灯镇 · 训练场';
+    if (s.combat && s.combat.training) return '灰灯镇 · 教官对练';
     if (s.screen === 'camp') return ((d && d.campName) || '营地') + ' · 中立区';
     if (s.screen === 'dead') return ((d && d.name) || '地下城') + ' · 冒险止步';
     if (s.screen === 'victory') return '冒险结束';
@@ -255,14 +260,17 @@
     const mood = E.getMoodBand(p.mood);
     const attrs = E.getAttributesView(p);
     const unspent = p.unspentAttr + p.unspentSkill;
+    const tempAgi = state.combat && state.combat.tempAgi ? Number(state.combat.tempAgi.player) || 0 : 0;
 
     const attrsHtml = attrs.map(function (a) {
       const gear = a.gear ? '<span class="gear-bonus">装备 +' + a.gear + '</span>' : '';
+      const temp = a.key === 'agi' && tempAgi ? '<span class="temp-bonus">临时敏捷 +' + tempAgi + '</span>' : '';
+      const effectivePoints = a.effectivePoints + (a.key === 'agi' ? tempAgi : 0);
       return '<div class="attr-row" title="' + esc(a.hint) + '">' +
         '<span class="attr-glyph">' + esc(a.glyph) + '</span>' +
         '<div class="attr-main">' +
           '<div class="attr-name">' + esc(a.name) + '<span class="attr-tier">' + a.tier + '阶 ' + a.points + '点</span></div>' +
-          '<div class="attr-formula">' + a.dice + ' + ' + a.effectivePoints + gear + '</div>' +
+          '<div class="attr-formula">' + a.dice + ' + ' + effectivePoints + gear + temp + '</div>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -351,14 +359,15 @@
         '<button type="button" class="btn btn-outline btn-large" data-action="open-guild">冒险公会' +
           (readyQuests ? '<span class="badge badge-ready">待提交</span>' : (activeQuests ? '<span class="badge">' + activeQuests + '</span>' : '')) + '</button>' +
         '<button type="button" class="btn btn-outline btn-large" data-action="open-smith">铁匠铺</button>' +
+        '<button type="button" class="btn btn-outline btn-large" data-action="open-training">训练场</button>' +
         '<button type="button" class="btn btn-outline btn-large" data-action="open-inn">旅店休息</button>' +
         '<button type="button" class="btn btn-outline btn-large" data-action="open-shop">杂货铺</button>' +
         '<button type="button" class="btn btn-outline btn-large" data-action="open-character">角色与行囊</button>' +
       '</div>' +
-      '<p class="town-footnote">金币 <strong>' + p.gold + '</strong> · 当前心境 <strong>' + esc(E.moodLabel(p.mood)) + '</strong>' +
+      '<p class="town-footnote"><span>金币 <strong>' + p.gold + '</strong> · 当前心境 <strong>' + esc(E.moodLabel(p.mood)) + '</strong>' +
         ' · 可分配属性点 <strong>' + p.unspentAttr + '</strong>' +
         (activeQuests ? (readyQuests ? ' · 公会委托可提交 <strong>' + readyQuests + '</strong>' : ' · 公会进行中任务 <strong>' + activeQuests + '</strong>') : '') +
-        '。在安全区可以手动存档和读档。</p>';
+        '。</span>在镇口可手动存档和读档。</p>';
     return sceneHead('安全区 · 灰灯镇', '镇口的灯还亮着',
       zoneTag('safe') + '<span class="chip chip-star">' + esc(starLabel) + '</span>' +
       '<span class="chip">Lv.' + p.level + '</span>' +
@@ -398,6 +407,43 @@
       '<p class="note">只要金币够，就可以连续休息，直到付不起下一晚为止。</p>' +
       '<div class="action-row"><button type="button" class="btn btn-outline" data-action="leave-subscreen">回镇口</button></div>';
     return sceneHead('灰灯镇 · 旅店', '一晚五枚银币', zoneTag('safe'), '在安全区里，可以放心把灯留在床头。') +
+      '<div class="scene-body">' + body + '</div>';
+  }
+
+  function renderTraining() {
+    const p = state.player;
+    const v = E.getSkillView(state);
+    const max = E.maxHp(p);
+    const body = '<div class="prose">' +
+        '<p class="lead">训练场里的木桩被敲得发亮。教官抱着手臂站在场边：“你的招式可以在这里磨，学到的东西也只能在这里改。”</p>' +
+        '<p>技能只能在训练场学习、升级和洗点；技能槽可以在城镇安全区或中立营地调整。对练不会真正死亡，战后会回满生命。</p>' +
+      '</div>' +
+      '<div class="room-stats">' +
+        '<div><span>生命</span><strong>' + p.hp + ' / ' + max + '</strong></div>' +
+        '<div><span>技能点</span><strong>' + p.unspentSkill + '</strong></div>' +
+        '<div><span>主动槽</span><strong>' + v.active.filter(Boolean).length + ' / ' + v.activeCap + '</strong></div>' +
+        '<div><span>被动槽</span><strong>' + v.passive.filter(Boolean).length + ' / ' + v.passiveCap + '</strong></div>' +
+      '</div>' +
+      '<div class="action-stack">' +
+        '<button type="button" class="btn btn-primary btn-large btn-with-note" data-action="open-skills">' +
+          '<span>学习、升级与调整技能</span><small>' + (p.unspentSkill ? '学习或升级消耗 1 技能点' : '角色升级可获得技能点') + ' · 调整技能槽免费</small>' +
+        '</button>' +
+        '<button type="button" class="btn btn-outline btn-large btn-with-note" data-action="train-practice"' +
+          (v.canPractice ? '' : ' disabled') + '>' +
+          '<span>与教官对练</span><small>' + v.practiceCost + ' 金币 · 获胜可得 ' + (D.TRAINING.winCharm || 0) + ' 魅力和 ' + (D.TRAINING.winXp || 0) + ' 经验</small>' +
+        '</button>' +
+        '<button type="button" class="btn btn-outline btn-large btn-with-note" data-action="train-reset-skills"' +
+          (v.canResetSkills ? '' : ' disabled') + '>' +
+          '<span>技能洗点</span><small>' + v.skillResetCost + ' 金币 · 返还技能点</small>' +
+        '</button>' +
+        '<button type="button" class="btn btn-outline btn-large btn-with-note" data-action="train-reset-attrs"' +
+          (v.canResetAttributes ? '' : ' disabled') + '>' +
+          '<span>属性洗点</span><small>' + v.attrResetCost + ' 金币 · 返还属性点</small>' +
+        '</button>' +
+      '</div>' +
+      '<p class="note">' + esc(v.practiceReason || '对练后恢复全部生命，失败没有额外惩罚。') + '</p>' +
+      '<div class="action-row"><button type="button" class="btn btn-outline" data-action="leave-subscreen">回镇口</button></div>';
+    return sceneHead('灰灯镇 · 训练场', '把招式磨亮', zoneTag('safe') + '<span class="chip chip-star">' + esc(D.STAR_LABELS[v.star]) + '</span>', '技能只能在训练场学习与升级。') +
       '<div class="scene-body">' + body + '</div>';
   }
 
@@ -775,7 +821,11 @@
 
   function renderCheckBreakdown(roll, bands, band) {
     const equip = roll.equip ? ' + 装备 ' + roll.equip : '';
-    const formula = roll.tier + 'd10（骰值 ' + roll.diceSum + '）+ 属性点 ' + roll.points + equip + ' = ' + roll.total;
+    const passive = roll.passive ? ' + 被动 ' + roll.passive : '';
+    const extraLabel = roll.attrKey === 'agi' ? '临时敏捷' : '临时';
+    const extra = roll.extra ? ' + ' + extraLabel + ' ' + roll.extra : '';
+    const corr = roll.correction !== 1 ? ' ×' + roll.correction : '';
+    const formula = roll.tier + 'd10（骰值 ' + roll.diceSum + '）+ 属性点 ' + roll.points + equip + passive + extra + corr + ' = ' + roll.total;
     return '<div class="check-card">' +
       '<div class="check-card-head">' +
         '<div>' +
@@ -787,7 +837,7 @@
       '<div class="check-dice-row">' +
         diceChips(roll.dice, 'die die-lg') +
         '<span class="check-plus">+</span>' +
-        '<span class="check-bonus">属性点 ' + roll.points + (roll.equip ? ' · 装备 ' + roll.equip : '') + '</span>' +
+        '<span class="check-bonus">属性点 ' + roll.points + (roll.equip ? ' · 装备 ' + roll.equip : '') + (roll.passive ? ' · 被动 ' + roll.passive : '') + (roll.extra ? ' · ' + extraLabel + ' ' + roll.extra : '') + '</span>' +
       '</div>' +
       renderBandGrid(bands, band) +
       '</div>';
@@ -817,48 +867,104 @@
       '<div class="scene-body">' + body + '</div>';
   }
 
-  function renderAttackBlock(attack, attacker, defender) {
-    if (!attack) return '';
-    const missed = !attack.hit;
-    const verdict = missed ? '未命中' : (attack.crit ? '暴击' : '命中');
-    let rows = '';
-    rows += '<div class="attack-line"><span class="line-label">命中</span><span class="line-body">' +
-      esc(attacker) + ' 敏捷 ' + rollMini(attack.hitAtk) +
-      '<span class="vs">vs</span>' + esc(defender) + ' 敏捷 ' + rollMini(attack.hitDef) + '</span></div>';
-    if (missed) {
-      rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">守方 ' + attack.hitDef.total +
-        ' ≥ 攻方 ' + attack.hitAtk.total + ' × 2 → 没有打中</span></div>';
-    } else {
-      rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">守方 ' + attack.hitDef.total +
-        ' < 攻方 ' + attack.hitAtk.total + ' × 2 → 命中</span></div>';
-      rows += '<div class="attack-line"><span class="line-label">伤害</span><span class="line-body">' +
-        esc(attacker) + ' 力量 ' + rollMini(attack.dmgAtk) +
-        '<span class="vs">−</span>' + esc(defender) + ' 耐力 ' + rollMini(attack.dmgDef) + '</span></div>';
-      rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">基础伤害 = max(0, ' +
-        attack.dmgAtk.total + ' − ' + attack.dmgDef.total + ') = ' + attack.damageBeforeCrit + '</span></div>';
-      rows += '<div class="attack-line"><span class="line-label">暴击</span><span class="line-body">' +
-        esc(attacker) + ' 敏捷 ' + rollMini(attack.critAtk) +
-        '<span class="vs">vs</span>' + esc(defender) + ' 耐力 ' + rollMini(attack.critDef) + '</span></div>';
-      rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">' +
-        attack.critAtk.total + (attack.crit ? ' ≥ ' : ' < ') + attack.critDef.total + ' × 2 → ' +
-        (attack.crit ? '暴击，伤害 ×2' : '未暴击') + '</span></div>';
-      rows += '<div class="attack-total"><span>实际伤害</span><strong>' + attack.finalDamage + '</strong></div>';
+  function pairRollHtml(pair, single) {
+    if (pair && pair.length === 2) {
+      return rollMini(pair[0]) + ' / ' + rollMini(pair[1]) + '（取高）';
     }
-    return '<div class="attack-block ' + (missed ? 'is-miss' : (attack.crit ? 'is-crit' : 'is-hit')) + '">' +
-      '<div class="attack-head"><span class="attack-route">' + esc(attacker) + ' <span class="attack-arrow">→</span> ' + esc(defender) + '</span>' +
-        '<span class="attack-badge">' + verdict + '</span></div>' + rows + '</div>';
+    return rollMini(single);
   }
 
-  function renderCombatRound(round, enemyName) {
-    let blocks = renderAttackBlock(round.playerAttack, state.player.name, enemyName);
-    if (round.enemyAttack) {
-      blocks += renderAttackBlock(round.enemyAttack, enemyName, state.player.name);
+  function renderStrikeDetail(strike) {
+    if (!strike) return '';
+    if (strike.counter) {
+      return '<div class="attack-block is-hit is-counter">' +
+        '<div class="attack-head"><span class="attack-route">' + esc(strike.defenderName) + ' <span class="attack-arrow">↩</span> ' + esc(strike.attackerName) + '</span>' +
+          '<span class="attack-badge">反击</span></div>' +
+        '<div class="attack-line"><span class="line-label">反击</span><span class="line-body">' +
+          esc(strike.defenderName) + ' 耐力 ' + rollMini(strike.counterRoll) + '</span></div>' +
+        '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">反击姿态挡下攻击，以耐力结果造成 ' + strike.counterDamage + ' 点伤害</span></div>' +
+        '<div class="attack-total"><span>反击伤害</span><strong>' + (strike.counterDealt || 0) + '</strong></div>' +
+      '</div>';
+    }
+    const missed = !strike.hit;
+    const verdict = missed ? '未命中' : (strike.crit ? '暴击' : '命中');
+    const hitDefLabel = strike.parryActive ? '耐力·招架' : '敏捷';
+    const dmgDefLabel = strike.parryActive ? '力量·招架' : '耐力';
+    let rows = '<div class="attack-line"><span class="line-label">命中</span><span class="line-body">' +
+      esc(strike.attackerName) + ' 敏捷 ' + pairRollHtml(strike.hitAtkPair, strike.hitAtk) +
+      '<span class="vs">vs</span>' + esc(strike.defenderName) + ' ' + hitDefLabel + ' ' + rollMini(strike.hitDef) + '</span></div>';
+    if (missed) {
+      rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">守方 ' + strike.hitDef.total +
+        ' ≥ 攻方 ' + strike.hitAtk.total + ' × 2 → 没有打中</span></div>';
+    } else {
+      rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">守方 ' + strike.hitDef.total +
+        ' < 攻方 ' + strike.hitAtk.total + ' × 2 → 命中</span></div>';
+      rows += '<div class="attack-line"><span class="line-label">伤害</span><span class="line-body">' +
+        esc(strike.attackerName) + ' 力量 ' + pairRollHtml(strike.dmgAtkPair, strike.dmgAtk) +
+        '<span class="vs">−</span>' + esc(strike.defenderName) + ' ' + dmgDefLabel + ' ' + rollMini(strike.dmgDef) + '</span></div>';
+      rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">基础伤害 = max(0, ' +
+        strike.dmgAtk.total + ' − ' + strike.dmgDef.total + ') = ' + strike.baseDamage + '</span></div>';
+      rows += '<div class="attack-line"><span class="line-label">暴击</span><span class="line-body">' +
+        esc(strike.attackerName) + ' 敏捷 ' + rollMini(strike.critAtk) + '<span class="vs">vs</span>' +
+        esc(strike.defenderName) + ' 耐力 ' + rollMini(strike.critDef) + '</span></div>';
+      rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">' +
+        strike.critAtk.total + (strike.crit ? ' ≥ ' : ' < ') + strike.critDef.total + ' × 2 → ' +
+        (strike.crit ? '暴击' : '未暴击') + '，伤害 ' + strike.baseDamage + ' → ' + strike.afterCrit + '</span></div>';
+      if (strike.afterCoeff !== strike.afterCrit) {
+        rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">技能系数修正：' + strike.afterCrit + ' → ' + strike.afterCoeff + '</span></div>';
+      }
+      if (strike.immovableBlocked) rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">不动如山：本次伤害归零</span></div>';
+      if (strike.toughReduction) rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">强健：伤害 −' + strike.toughReduction + '</span></div>';
+      if (strike.stunApplied) rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">眩晕：对手接下来 ' + strike.stunApplied + ' 回合无法行动</span></div>';
+      if (strike.veteranGain) rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">身经百战：本场战斗敏捷 +' + strike.veteranGain + '</span></div>';
+      if (strike.bloodthirstHeal) rows += '<div class="attack-line attack-condition"><span class="line-label"></span><span class="condition">战意盎然：回复 ' + strike.bloodthirstHeal + ' HP</span></div>';
+      rows += '<div class="attack-total"><span>实际伤害</span><strong>' + (strike.dealt != null ? strike.dealt : strike.finalDamage) + '</strong></div>';
+    }
+    return '<div class="attack-block ' + (missed ? 'is-miss' : (strike.crit ? 'is-crit' : 'is-hit')) + '">' +
+      '<div class="attack-head"><span class="attack-route">' + esc(strike.attackerName) + ' <span class="attack-arrow">→</span> ' + esc(strike.defenderName) + '</span>' +
+      '<span class="attack-badge">' + esc(verdict) + '</span></div>' + rows + '</div>';
+  }
+
+  function renderPlanLine(plan, names) {
+    if (!plan || !plan.length) return '无行动';
+    return plan.map(function (step) {
+      if (step.kind === 'skill') return esc(names[step.skillId] || step.skillId);
+      if (step.kind === 'basic') return '普通攻击';
+      if (step.kind === 'stunned') return '眩晕（跳过）';
+      return esc(step.kind);
+    }).join(' → ');
+  }
+
+  function renderCombatAction(action, names) {
+    if (!action) return '';
+    const isAttack = action.kind === 'attack';
+    const label = action.skillName + (action.skillId && action.level ? ' Lv.' + action.level : '');
+    const route = (isAttack || action.kind === 'debuff')
+      ? esc(action.actorName) + ' <span class="attack-arrow">→</span> ' + esc(action.targetName)
+      : esc(action.actorName);
+    let inner = '';
+    if (isAttack) {
+      inner += (action.strikes || []).map(renderStrikeDetail).join('');
+    } else {
+      if (action.kind === 'heal' && action.healAmount) inner += '<p class="action-big">回复 ' + action.healAmount + ' HP</p>';
+      if (action.kind === 'debuff' && action.rolls) {
+        inner += '<div class="attack-line"><span class="line-label">智力</span><span class="line-body">' +
+          esc(action.actorName) + ' ' + rollMini(action.rolls.self) + '<span class="vs">vs</span>' +
+          esc(action.targetName) + ' ' + rollMini(action.rolls.target) + '</span></div>';
+      }
+      if (action.kind === 'insight') inner += '<p class="plan-line">对手本回合行动：' + renderPlanLine(action.plan, names) + '</p>';
+    }
+    if (action.notes && action.notes.length) {
+      inner += '<ul class="action-notes">' + action.notes.map(function (note) { return '<li>' + esc(note) + '</li>'; }).join('') + '</ul>';
+    }
+    let hp = '';
+    if (action.hpBefore && action.hpAfter) {
+      hp = '<div class="action-hp">你 ' + action.hpBefore.player + ' → ' + action.hpAfter.player +
+        ' · 对手 ' + action.hpBefore.enemy + ' → ' + action.hpAfter.enemy + '</div>';
     }
     return '<div class="round-card">' +
-      '<div class="round-head"><span class="round-number">第 ' + round.round + ' 回合</span>' +
-        '<span class="round-hp">你 ' + round.playerHpBefore + ' → ' + round.playerHpAfter +
-        ' · ' + esc(enemyName) + ' ' + round.enemyHpBefore + ' → ' + round.enemyHpAfter + '</span></div>' +
-      blocks + '</div>';
+      '<div class="attack-head"><span class="attack-route">' + route + '</span><span class="attack-badge">' + esc(label) + '</span></div>' +
+      inner + hp + '</div>';
   }
 
   function renderCombat() {
@@ -869,58 +975,131 @@
       return sceneHead('危险区 · ' + stageName, '战斗已经结束', '', '') +
         '<div class="scene-body"><div class="action-row"><button type="button" class="btn btn-primary" data-action="return-town">返回灰灯镇</button></div></div>';
     }
-    const def = D.ENEMIES[c.enemyId];
-    const rank = D.RANKS[def.rank] ? D.RANKS[def.rank].label : def.rank;
+    const training = !!c.training;
+    const enemyActor = c.enemyActor || D.ENEMIES[c.enemyId] || {};
+    const enemyName = c.enemyName || enemyActor.name || '敌人';
+    const rank = training ? '训练对手' : (c.enemyRank === '训练对手' ? '训练对手' : (D.RANKS[c.enemyRank] ? D.RANKS[c.enemyRank].label : (c.enemyRank || '')));
     const enemyPercent = pct(c.enemyHp, c.enemyMaxHp);
     const playerMax = E.maxHp(state.player);
     const playerPercent = pct(state.player.hp, playerMax);
-    const corrections = Object.keys(def.corrections || {}).map(function (key) {
-      return attrName(key) + ' ×' + def.corrections[key];
+    const corrections = Object.keys(enemyActor.corrections || {}).map(function (key) {
+      return attrName(key) + ' ×' + enemyActor.corrections[key];
     }).join(' · ');
+    const disabled = Object.keys((c.disabledCorrections && c.disabledCorrections.enemy) || {}).filter(function (key) {
+      return c.disabledCorrections.enemy[key] > 0;
+    }).map(function (key) { return attrName(key); }).join('、');
+    const v = E.getSkillView(state);
+    const skillInfo = {};
+    const skillNames = {};
+    v.columns.forEach(function (col) {
+      col.skills.forEach(function (sk) { skillInfo[sk.id] = sk; skillNames[sk.id] = sk.name; });
+    });
+    const playerStatus = [];
+    if (c.buffs.player.parry) playerStatus.push('招架');
+    if (c.buffs.player.counterStanceTurns > 0) playerStatus.push('反击姿态 ' + c.buffs.player.counterStanceTurns);
+    if (c.buffs.player.immovableTurns > 0) playerStatus.push('不动如山 ' + c.buffs.player.immovableTurns);
+    if (c.stunned.player) playerStatus.push('眩晕');
+    if (c.tempAgi.player > 0) playerStatus.push('临时敏捷 +' + c.tempAgi.player);
+    const enemyStatus = [];
+    if (c.buffs.enemy.parry) enemyStatus.push('招架');
+    if (c.buffs.enemy.counterStanceTurns > 0) enemyStatus.push('反击姿态 ' + c.buffs.enemy.counterStanceTurns);
+    if (c.buffs.enemy.immovableTurns > 0) enemyStatus.push('不动如山 ' + c.buffs.enemy.immovableTurns);
+    if (c.stunned.enemy) enemyStatus.push('眩晕');
+    if (c.tempAgi.enemy > 0) enemyStatus.push('临时敏捷 +' + c.tempAgi.enemy);
+    if (disabled) enemyStatus.push('补正失效：' + disabled);
+    const planned = c.insightRevealedRound === c.round
+      ? '<div class="enemy-plan">看破：对手本回合行动 → ' + renderPlanLine(c.enemyPlan, skillNames) + '</div>'
+      : '';
     const enemyCard = '<div class="enemy-card">' +
       '<div class="enemy-head">' +
-        '<div><div class="enemy-name">' + esc(def.name) + '</div><div class="enemy-rank">' + esc(rank) + '</div></div>' +
+        '<div><div class="enemy-name">' + esc(enemyName) + '</div><div class="enemy-rank">' + esc(rank) + '</div></div>' +
         '<div class="enemy-hp-text">' + c.enemyHp + ' / ' + c.enemyMaxHp + '</div>' +
       '</div>' +
       '<div class="bar bar-enemy"><span style="width:' + enemyPercent + '%"></span></div>' +
       '<div class="enemy-meta">补正：' + esc(corrections || '无') + '</div>' +
-      '<p class="enemy-intro">' + esc(def.intro) + '</p>' +
+      (enemyStatus.length ? '<div class="combat-status">' + enemyStatus.map(function (t) { return '<span class="status-chip">' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
+      '<p class="enemy-intro">' + esc(enemyActor.intro || '') + '</p>' + planned +
       '</div>';
     const duelCard = '<div class="duel-card">' +
       '<div class="duel-label">你 · ' + esc(state.player.name) + '</div>' +
       '<div class="duel-hp"><strong>' + state.player.hp + '</strong><span>/ ' + playerMax + ' HP</span></div>' +
       '<div class="bar bar-hp"><span style="width:' + playerPercent + '%"></span></div>' +
+      (playerStatus.length ? '<div class="combat-status">' + playerStatus.map(function (t) { return '<span class="status-chip">' + esc(t) + '</span>'; }).join('') + '</div>' : '') +
       '</div>';
     let actionHtml = '';
     if (c.phase === 'fighting') {
-      const canFlee = c.round >= 2;
-      actionHtml = '<div class="action-row">' +
-        '<button type="button" class="btn btn-primary btn-large" data-action="attack">挥剑攻击</button>' +
-        '<button type="button" class="btn btn-outline btn-large" data-action="flee-combat"' + (canFlee ? '' : ' disabled') +
-          ' title="第三回合起可逃跑。随机丢失行囊中一半物品和一半金币（向上取整），直接回到灰灯镇">逃跑</button>' +
+      let skillHtml = '';
+      for (let i = 0; i < v.activeCap; i += 1) {
+        const id = v.active[i];
+        if (!id) {
+          skillHtml += '<span class="combat-skill-slot is-empty">空槽</span>';
+          continue;
+        }
+        const sk = skillInfo[id] || { name: id, level: 0 };
+        const cool = c.cooldowns.player[id] || 0;
+        const cooling = cool > c.round;
+        const used = c.usedActive.player >= E.MAX_ACTIVE_PER_TURN;
+        const blocked = c.stunned.player || cooling || used;
+        const hint = c.stunned.player ? '眩晕中' : cooling ? '冷却到第 ' + cool + ' 回合' : used ? '本回合已用' : '主动技能';
+        skillHtml += '<button type="button" class="combat-skill-slot' + (blocked ? ' is-disabled' : '') + '" data-action="use-skill" data-skill="' + esc(id) + '"' + (blocked ? ' disabled' : '') + '>' +
+          '<span class="combat-skill-name">' + esc(sk.name) + ' <small>Lv.' + sk.level + '</small></span>' +
+          '<span class="combat-skill-meta">' + hint + '</span></button>';
+      }
+      let itemHtml = '';
+      const consumables = (state.player.inventory || []).filter(function (entry) {
+        const it = D.ITEMS[entry.id];
+        return it && it.kind === 'consumable' && entry.qty > 0;
+      });
+      if (consumables.length) {
+        itemHtml = consumables.map(function (entry) {
+          const it = D.ITEMS[entry.id];
+          const fullHpBlock = it.effect && it.effect.heal && state.player.hp >= playerMax;
+          const blocked = c.stunned.player || c.usedItems.player >= 1 || fullHpBlock;
+          const hint = c.stunned.player ? '眩晕中' : c.usedItems.player >= 1 ? '本回合已用' :
+            fullHpBlock ? '生命已满' : it.effect && it.effect.heal ? '回复 ' + it.effect.heal + ' HP' : '道具';
+          return '<button type="button" class="combat-item-btn' + (blocked ? ' is-disabled' : '') + '" data-action="use-combat-item" data-item="' + esc(entry.id) + '"' + (blocked ? ' disabled' : '') + '>' +
+            '<span>' + esc(it.name) + ' ×' + entry.qty + '</span><small>' + hint + '</small></button>';
+        }).join('');
+      } else {
+        itemHtml = '<span class="combat-empty">行囊里没有可用的道具。</span>';
+      }
+      const canFlee = E.canFleeCombat(state);
+      actionHtml = '<div class="combat-section"><h4>主动技能 <span>' + c.usedActive.player + ' / ' + E.MAX_ACTIVE_PER_TURN + ' 已用</span></h4><div class="combat-actions">' + skillHtml + '</div></div>' +
+        '<div class="combat-section"><h4>道具 <span>' + c.usedItems.player + ' / 1 已用</span></h4><div class="combat-actions">' + itemHtml + '</div></div>' +
+        '<div class="action-row">' +
+          '<button type="button" class="btn btn-primary btn-large" data-action="end-turn">结束回合</button>' +
+          (training ? '<button type="button" class="btn btn-outline btn-large" data-action="yield-training">认输</button>' :
+            '<button type="button" class="btn btn-outline btn-large" data-action="flee-combat"' + (canFlee ? '' : ' disabled') +
+            ' title="第三回合起可逃跑，损失一半金币和行囊中一半物品，直接回到灰灯镇">逃跑</button>') +
         '</div>' +
-        (canFlee
-          ? '<p class="note">已经经过两个回合。现在可以逃跑：随机丢失行囊中一半物品和一半金币（都向上取整），直接回到灰灯镇。</p>'
-          : '<p class="note">战斗经过两个回合后，第 3 回合起可以逃跑。</p>') +
-        '<p class="note">战斗中不能使用物品、整理装备或手动存读档。</p>';
+        '<p class="note">' + (training ? '对练陷入僵局时可认输，回到训练场并恢复全部生命。' : (c.round < 3 ? '战斗经过两个回合后，第 3 回合起可以逃跑。' : '逃跑会随机丢掉行囊里一半物品和一半金币（都向上取整），直接回到灰灯镇。')) + '</p>' +
+        '<p class="note">每回合最多使用 1 个主动技能和 1 个道具；也可以只按“结束回合”让对手行动。</p>';
     } else if (c.phase === 'victory') {
       let continueLabel = '继续冒险';
       if (c.after && c.after.kind === 'camp') continueLabel = '回到营地';
       else if (c.after && c.after.kind === 'boss') continueLabel = '回到灰灯镇';
       else if (c.after && c.after.kind === 'node') continueLabel = '继续探查';
       else if (c.after && c.after.kind === 'event') continueLabel = '回到事件';
+      else if (c.after && c.after.kind === 'training') continueLabel = '结束对练';
+      else if (c.after && c.after.kind === 'dev') continueLabel = '结束测试战';
       actionHtml = (c.rewards && c.rewards.lines.length ? '<ul class="effect-list">' + c.rewards.lines.map(function (line) { return '<li>' + esc(line) + '</li>'; }).join('') + '</ul>' : '') +
         '<div class="action-row"><button type="button" class="btn btn-primary btn-large" data-action="continue-combat">' + continueLabel + '</button></div>';
     } else if (c.phase === 'defeat') {
-      actionHtml = '<p class="danger-note">你倒在了' + esc(def.name) + '面前。</p>' +
-        '<div class="action-row"><button type="button" class="btn btn-primary btn-large" data-action="continue-combat">……</button></div>';
+      actionHtml = '<p class="danger-note">你倒在了' + esc(enemyName) + '面前。</p>' +
+        '<div class="action-row"><button type="button" class="btn btn-primary btn-large" data-action="continue-combat">' + (training ? '结束对练' : '查看结果') + '</button></div>';
     }
-    const roundHtml = c.lastRound ? renderCombatRound(c.lastRound, c.enemyName) : '';
+    const actionsHtml = (c.actions && c.actions.length)
+      ? c.actions.slice(-2).map(function (action) { return renderCombatAction(action, skillNames); }).join('')
+      : '<div class="round-card"><p class="note">骰子已经摆在桌上。选择技能或道具，然后点击“结束回合”。</p></div>';
     const body = '<div class="duel-grid">' + duelCard + enemyCard + '</div>' +
-      roundHtml + actionHtml;
-    return sceneHead('危险区 · ' + stageName, '战斗 · ' + c.enemyName,
-      zoneTag(state.world.zone) + '<span class="chip">第 ' + state.world.floor + ' 层</span>',
-      '骰子决定命中，力量与耐力决定伤害。') + '<div class="scene-body">' + body + '</div>';
+      actionsHtml + actionHtml;
+    const kicker = training ? '训练场' : '危险区 · ' + stageName;
+    const badge = training
+      ? '<span class="chip chip-mood">训练场</span>'
+      : zoneTag(state.world.zone) + '<span class="chip">第 ' + state.world.floor + ' 层</span>';
+    const subtitle = training ? '训练教官会使用与你相同的技能。' : '骰子决定命中，力量与耐力决定伤害。';
+    return sceneHead(kicker, '战斗 · ' + enemyName, badge + '<span class="chip">第 ' + c.round + ' 回合</span>', subtitle) +
+      '<div class="scene-body">' + body + '</div>';
   }
 
   function renderDead() {
@@ -949,6 +1128,7 @@
       case 'town': return renderTown();
       case 'guild': return renderGuild();
       case 'smith': return renderSmith();
+      case 'training': return renderTraining();
       case 'inn': return renderInn();
       case 'shop': return renderShop();
       case 'explore': return renderExplore();
@@ -970,13 +1150,25 @@
     }
     if (panel.kind === 'check') {
       const roll = panel.roll;
+      const extraLabel = roll.attrKey === 'agi' ? '临时敏捷' : '临时';
+      const sideMath = '+ 点 ' + roll.points +
+        (roll.equip ? ' + 装备 ' + roll.equip : '') +
+        (roll.passive ? ' + 被动 ' + roll.passive : '') +
+        (roll.extra ? ' + ' + extraLabel + ' ' + roll.extra : '');
+      const formulaParts = [roll.tier + 'd10', '属性点 ' + roll.points];
+      if (roll.equip) formulaParts.push('装备 ' + roll.equip);
+      if (roll.passive) formulaParts.push('被动 ' + roll.passive);
+      if (roll.extra) formulaParts.push(extraLabel + ' ' + roll.extra);
+      let latestFormula = formulaParts.join(' + ');
+      if (roll.correction !== 1) latestFormula = '(' + latestFormula + ') × ' + roll.correction;
+      latestFormula += ' = ' + roll.total;
       return '<div class="latest-roll">' +
         '<div class="latest-title">' + esc(panel.title) + '</div>' +
         '<div class="latest-value">' + roll.total + '<small>' + esc(roll.attrName) + '</small></div>' +
         '<div class="latest-band">' + esc(E.bandLabel(panel.band)) + '</div>' +
         '<div class="latest-dice">' + diceChips(roll.dice, 'side-die') +
-          '<span class="side-math">+ 点 ' + roll.points + (roll.equip ? ' + 装备 ' + roll.equip : '') + '</span></div>' +
-        '<div class="latest-formula">' + roll.tier + 'd10 + ' + (roll.points + roll.equip) + ' = ' + roll.total + '</div>' +
+          '<span class="side-math">' + sideMath + '</span></div>' +
+        '<div class="latest-formula">' + latestFormula + '</div>' +
         '</div>';
     }
     if (panel.kind === 'zone') {
@@ -996,20 +1188,46 @@
         '</div>';
     }
     if (panel.kind === 'combat') {
-      const round = panel.round;
+      if (panel.round && panel.round.playerAttack) {
+        const old = panel.round;
+        return '<div class="latest-roll"><div class="latest-title">上一版战斗 · 第 ' + old.round + ' 回合</div>' +
+          '<div class="latest-formula">你 ' + old.playerHpBefore + ' → ' + old.playerHpAfter +
+          ' · 敌方 ' + old.enemyHpBefore + ' → ' + old.enemyHpAfter + '</div></div>';
+      }
+      const act = panel.action;
+      if (!act || !act.hpBefore || !act.hpAfter) return '';
       const lines = [];
-      lines.push('<div class="latest-line"><span>你 → ' + esc(round.enemyName) + '</span><strong>' +
-        (!round.playerAttack.hit ? '未命中' : (round.playerAttack.crit ? '暴击 ' + round.playerAttack.finalDamage : '命中 ' + round.playerAttack.finalDamage)) + '</strong></div>');
-      if (round.enemyAttack) {
-        lines.push('<div class="latest-line"><span>' + esc(round.enemyName) + ' → 你</span><strong>' +
-          (!round.enemyAttack.hit ? '未命中' : (round.enemyAttack.crit ? '暴击 ' + round.enemyAttack.finalDamage : '命中 ' + round.enemyAttack.finalDamage)) + '</strong></div>');
+      const round = panel.turn || (state.combat && state.combat.round);
+      const title = round ? '战斗 · 第 ' + round + ' 回合' : '上次战斗';
+      if (act.kind === 'attack') {
+        const strikes = act.strikes || [];
+        const last = strikes[strikes.length - 1];
+        let verdict = '未命中';
+        if (last) verdict = last.counter ? '被反击' : last.hit ? (last.crit ? '暴击' : '命中') : '未命中';
+        lines.push('<div class="latest-line"><span>' + esc(act.actorName) + ' → ' + esc(act.targetName) + '</span><strong>' + esc(verdict) + '</strong></div>');
+        lines.push('<div class="latest-line"><span>' + esc(act.skillName) + (act.level ? ' Lv.' + act.level : '') + '</span><strong>合计伤害 ' + (act.totalDamage || 0) + '</strong></div>');
+        // 用本次判定保存的数值。命中后新增的临时敏捷从本次暴击判定起生效。
+        if (last) {
+          const bonuses = [[last.attackerSide, last.critAtk || last.hitAtk], [last.defenderSide, last.hitDef]];
+          bonuses.forEach(function (entry) {
+            const roll = entry[1];
+            if (!roll || roll.attrKey !== 'agi' || !(roll.passive || roll.extra)) return;
+            const side = entry[0] === 'player' ? '你' : '对手';
+            lines.push('<div class="latest-formula">' + side + '的敏捷' +
+              (roll.passive ? ' · 被动 +' + roll.passive : '') +
+              (roll.extra ? ' · 临时敏捷 +' + roll.extra : '') + '</div>');
+          });
+        }
       } else {
-        lines.push('<div class="latest-line"><span>' + esc(round.enemyName) + '</span><strong>倒下了</strong></div>');
+        lines.push('<div class="latest-line"><span>' + esc(act.actorName) + '</span><strong>' + esc(act.skillName) + '</strong></div>');
+        const note = (act.notes && act.notes[0]) || '';
+        if (note) lines.push('<div class="latest-line"><span>' + esc(note) + '</span></div>');
       }
       return '<div class="latest-roll">' +
-        '<div class="latest-title">战斗 · 第 ' + round.round + ' 回合</div>' +
+        '<div class="latest-title">' + title + '</div>' +
         lines.join('') +
-        '<div class="latest-formula">hp ' + round.playerHpBefore + ' → ' + round.playerHpAfter + ' · 敌方 ' + round.enemyHpBefore + ' → ' + round.enemyHpAfter + '</div>' +
+        '<div class="latest-formula">你 ' + act.hpBefore.player + ' → ' + act.hpAfter.player +
+          ' · 敌方 ' + act.hpBefore.enemy + ' → ' + act.hpAfter.enemy + '</div>' +
         '</div>';
     }
     return '';
@@ -1049,6 +1267,7 @@
   function renderCharacterModal() {
     const p = state.player;
     const attrs = E.getAttributesView(p);
+    const tempAgi = state.combat && state.combat.tempAgi ? Number(state.combat.tempAgi.player) || 0 : 0;
     const max = E.maxHp(p);
     const xp = E.getXpInfo(state);
     const canEquip = E.canManageEquipment(state);
@@ -1064,6 +1283,8 @@
 
     const attrHtml = attrs.map(function (a) {
       const isLocked = locked.indexOf(a.key) >= 0;
+      const temp = a.key === 'agi' && tempAgi ? '<span class="temp-bonus">临时敏捷 +' + tempAgi + '</span>' : '';
+      const effectivePoints = a.effectivePoints + (a.key === 'agi' ? tempAgi : 0);
       const maxPoints = D.CONSTANTS.MAX_ATTR_POINTS;
       const maxTier = D.CONSTANTS.MAX_ATTR_TIER;
       const plusDisabled = isLocked || !canSpend || p.unspentAttr <= 0 || p.attrs[a.key].points >= maxPoints;
@@ -1075,7 +1296,7 @@
         '<div class="manage-attr-main">' +
           '<div class="manage-attr-head"><span>' + esc(a.name) + '</span>' +
             '<span class="manage-attr-tier">' + a.tier + '阶 ' + a.points + '点' + (a.gear ? '（装备 +' + a.gear + '）' : '') + '</span></div>' +
-          '<div class="manage-attr-formula">' + a.dice + ' + ' + a.effectivePoints + '</div>' +
+          '<div class="manage-attr-formula">' + a.dice + ' + ' + effectivePoints + temp + '</div>' +
         '</div>' +
         '<div class="manage-attr-actions">' +
           (isLocked ? '<span class="locked">不可加点</span>' :
@@ -1115,6 +1336,7 @@
     const body = '<div class="manage-intro">' +
         '<div class="manage-name-row"><strong>' + esc(p.name) + '</strong>' +
           '<button type="button" class="btn btn-small btn-outline" data-action="open-rename">改名</button>' +
+          '<button type="button" class="btn btn-small btn-outline" data-action="open-skills">技能</button>' +
           ' <span>· ' + esc(D.CLASSES[p.classId].name) + ' Lv.' + p.level + '</span></div>' +
         '<div>HP ' + p.hp + ' / ' + max + ' · 金币 ' + p.gold + ' · 可分配属性点 <strong>' + p.unspentAttr + '</strong> · 技能点 ' + p.unspentSkill + '</div>' +
         '<div class="xp-line">经验 ' + (xp.maxed ? p.xp + '（满级）' : p.xp + ' / ' + xp.next) + '</div>' +
@@ -1186,14 +1408,15 @@
   }
 
   function renderHelpModal() {
-    const body = '<div class="help-intro"><p>这是《冒险之书》第三版 v0.3 可玩原型：三座地下城、冒险公会、铁匠铺、自由五装备栏、100 级上限与开发者模式已可用。AI 旁白、上传剧本、编辑器、铁人模式、法师与盗贼、完整技能系统仍未接入；事件文字与数值仍是试玩占位。</p></div>' +
+    const body = '<div class="help-intro"><p>这是《冒险之书》第四版 v0.4 可玩原型：三座地下城、冒险公会、铁匠铺、训练场、战士技能树、自由五装备栏、100 级上限与开发者模式已可用。AI 旁白、上传剧本、编辑器、铁人模式、法师与盗贼仍未接入；事件文字与数值仍是试玩占位。</p></div>' +
       '<section class="help-section"><h3>一局的流程</h3><p>在灰灯镇补给和接任务，然后选择一座已解锁的地下城。每座地下城有三层，每层固定九处地点：第 5 处是中立休息点，第三层第 9 处是头目房；其余地点会随机变化。击败头目后回到灰灯镇，等级、属性、金币、装备与任务进度都会保留，地下城可以重新进入。</p></section>' +
       '<section class="help-section"><h3>冒险公会与资格</h3><p>初始为一星冒险者，只能进入第一阶段的三层地下城。每个阶段有四类委托：采集、讨伐、救援和试炼。一次只能接取一个委托；完成目标后不会当场结算，要回灰灯镇进入公会点击「提交结算」才发放报酬。普通委托提交后可以反复接取，试炼只能完成一次，而且需要先完成同阶段三个普通委托各一次。提交试炼会提高星级并开放下一座地下城。没有接取试炼时，头目房不会开门；试炼通过后，该头目房永久开放。</p></section>' +
-      '<section class="help-section"><h3>属性与成长</h3><p>属性“X 阶 Y 点”就是掷 X 个 d10，再加 Y 点；装备直接加在点数上。探索与事件判定按四段区间给出大失败 / 失败 / 成功 / 大成功，并在结果里显示完整的骰子、点数、合计和区间；没有额外的自然 1 或自然 20。所有小数向下取整。等级上限 100 级，经验在每一级内从 0 开始积累，升级后清零重新积累（溢出的经验不保留）。每升一级获得 3 点属性点和 1 点技能点（技能系统尚未接入）。基础属性最高 9 阶 10 点，装备加成另算；属性点可在非战斗、非事件时分配；升阶只能在灰灯镇进行。魅力与幸运不能靠升级加点获得。</p></section>' +
+      '<section class="help-section"><h3>属性与成长</h3><p>属性“X 阶 Y 点”就是掷 X 个 d10，再加 Y 点；装备直接加在点数上。探索与事件判定按四段区间给出大失败 / 失败 / 成功 / 大成功，并在结果里显示完整的骰子、点数、合计和区间；没有额外的自然 1 或自然 20。所有小数向下取整。等级上限 100 级，经验在每一级内从 0 开始积累，升级后清零重新积累（溢出的经验不保留）。每升一级获得 3 点属性点和 1 点技能点。基础属性最高 9 阶 10 点，装备加成另算；属性点可在非战斗、非事件时分配；升阶只能在灰灯镇进行。魅力与幸运不能靠升级加点获得。</p></section>' +
       '<section class="help-section"><h3>心境</h3><p>心境 0–100，共五档：0–39 畏惧、40–49 保守、50–59 谨慎、60–79 激进、80–100 鲁莽。鲁莽会把“回避”选项强制改成“冒险”，畏惧会把“冒险”强制改成“回避”；中间三档不强制。心境不改变掷骰结果，战斗中的强制暂未启用。</p></section>' +
-      '<section class="help-section"><h3>战斗</h3><p>先判定命中：双方各掷敏捷，守方结果 ≥ 攻方结果 × 2 就未命中。命中后算伤害：max(0, 力量结果 − 耐力结果)，再经过技能修正（当前按无技能计算），再判定暴击：攻方敏捷 ≥ 守方耐力 × 2，则伤害 ×2。战士的战斗补正：力量 ×2、耐力 ×1.5；其他属性补正 ×1，且补正只在战斗判定中使用。一般怪物、精英怪物与头目分别拥有 1、2、3 项属性补正。战斗经过两个回合后，从第 3 回合起可以逃跑；逃跑会随机丢失行囊中一半物品（按总件数向上取整）和一半金币（向上取整），直接回到灰灯镇并结束本次地下城行程，已装备的物品不会丢失。</p></section>' +
+      '<section class="help-section"><h3>技能与训练场</h3><p>战士的技能树分为攻击（主动）、防御（主动）和技巧（被动）三列，共 15 个技能，每个技能 Lv.1–Lv.5。一星时有 2 个主动槽和 1 个被动槽，每提升一星，主动与被动槽各增加 1 个；只能在城镇安全区或中立营地装卸技能。主动技能有冷却，战斗中每回合最多使用 1 个主动技能和 1 个道具，也可以直接结束回合；每回合开始时冷却与状态会推进。战士取消普通攻击，初始已经学会并装备「挥砍」Lv.1。被动技能常驻生效，有可被敌方暂时无效化的类型。技能只能在灰灯镇的训练场学习和升级，每次升级消耗 1 技能点；训练场可花 100 金洗技能点、100 金洗属性点，也可花 50 金和镜像教官对练（胜利少量魅力与经验，失败无惩罚，战后回满 HP）。主动与被动技能的完整效果与数值在「技能」按钮中查看。</p></section>' +
+      '<section class="help-section"><h3>战斗</h3><p>战斗按回合进行：每回合你先使用技能或道具，然后按「结束回合」让敌人行动。命中判定是双方各掷敏捷，守方结果 ≥ 攻方结果 × 2 就未命中；命中后先算 max(0, 力量结果 − 耐力结果)，再判暴击、最后乘以技能系数（所有小数向下取整）。暴击是攻方敏捷 ≥ 守方耐力 × 2；战士暴击默认伤害 ×2，剑圣被动可改为 ×3。战士的战斗补正：力量 ×2、耐力 ×1.5；其他属性补正 ×1，且补正只在战斗判定中使用。一般怪物、精英怪物与头目分别拥有 1、2、3 项属性补正。战斗经过两个回合后，从第 3 回合起可以逃跑（训练场除外）；逃跑会随机丢失行囊中一半物品（按总件数向上取整）和一半金币（向上取整），直接回到灰灯镇并结束本次地下城行程，已装备的物品不会丢失。</p></section>' +
       '<section class="help-section"><h3>装备、铁匠、商店与旅店</h3><p>装备栏共五个，不限制装备类型：五个空栏位依次接收任意装备，可以同时装备多把剑或多套盔甲。装备只增加属性点，不直接提供伤害或暴击特效。耐力装备会临时提高最大 HP：在安全区换装时当前 HP 同步增加，在其他区域只按新上限截断。铁匠可以用两件加成数值相同的装备合成一件提升 1 点加成的装备，最高 +10；属性相同则保持该属性，属性不同则从六种属性中随机生成；装备类型跟随第一件。商店货物每天刷新，一星出售 +1/+2 装备，二星 +3，三星 +4；同一种装备可以重复购买。买价和卖价都受魅力影响，基础卖价是基础买价的一半。旅店可以连续休息，每次花 5 金币并推进一天，回满 HP、改变心境，直到金币不足；营地每次到访只能调整一次心境。</p></section>' +
-      '<section class="help-section"><h3>存档与重开</h3><p>手动存读档只在灰灯镇；五个手动存档位以外，还有一条只用于防丢档的自动记录。v0.2 存档会在读取时自动换算经验并继续使用，更早的旧版记录不互通。在手机上点「更多」里的「重新开始」，电脑上用右下角的同名按钮。重开会重置自动记录，保留五个手动存档。冒险者倒下后可以读取一份灰灯镇的手动存档，或者重新开始。</p></section>';
+      '<section class="help-section"><h3>存档与重开</h3><p>手动存读档只在灰灯镇；五个手动存档位以外，还有一条只用于防丢档的自动记录。v0.2 和 v0.3 存档会在读取时升级，新角色与旧角色都从「挥砍」起步。在手机上点「更多」里的「重新开始」，电脑上用右下角的同名按钮。重开会重置自动记录，保留五个手动存档。冒险者倒下后可以读取一份灰灯镇的手动存档，或者重新开始。</p></section>';
     const bodyWithDev = body + '<section class="help-section"><h3>开发者模式</h3><p>手机点「更多」里的「开发者模式」，电脑点顶栏「开发者」。输入口令可调整经验、等级、属性，添加或移除装备，直达任意地下城楼层，或指定任意怪物开始测试战。开发者改动会直接写进当前自动记录，建议先手动存档。</p></section>';
     return modalShell('规则摘要', bodyWithDev, '<button type="button" class="btn btn-outline" data-action="close-modal">知道了</button>', true);
   }
@@ -1347,6 +1570,134 @@
       '<button type="button" class="btn btn-outline" data-action="close-modal">收起</button>', true);
   }
 
+  function renderSkillsModal() {
+    const v = E.getSkillView(state);
+    const p = state.player;
+    const flat = [];
+    v.columns.forEach(function (col) { col.skills.forEach(function (sk) { flat.push(sk); }); });
+    const byId = {};
+    flat.forEach(function (sk) { byId[sk.id] = sk; });
+    function slotRow(type, ids, cap, label) {
+      let html = '<div class="skill-slot-row"><span class="skill-slot-type">' + label + '</span>';
+      for (let i = 0; i < cap; i += 1) {
+        const id = ids[i];
+        const sk = id ? byId[id] : null;
+        html += '<span class="skill-slot' + (sk ? ' is-filled' : '') + '">' +
+          (sk ? esc(sk.name) + ' Lv.' + sk.level : '空槽') +
+          (sk && v.editable ? ' <button type="button" class="btn btn-small btn-outline" data-action="skill-unequip" data-type="' + type + '" data-index="' + i + '">卸下</button>' : '') +
+          '</span>';
+      }
+      return html + '</div>';
+    }
+    const slotHtml = '<div class="skill-slots">' +
+      '<div class="skill-slots-head">技能槽 <span>主动 ' + v.active.filter(Boolean).length + '/' + v.activeCap +
+        ' · 被动 ' + v.passive.filter(Boolean).length + '/' + v.passiveCap + '</span></div>' +
+      slotRow('active', v.active, v.activeCap, '主动') +
+      slotRow('passive', v.passive, v.passiveCap, '被动') +
+      '<p class="skill-slot-note">' + (v.editable
+        ? '现在可以调整技能槽。卸下一个技能后，再到下面的技能卡上装备另一个已学技能。'
+        : '这里不能调整技能槽；只有在灰灯镇或中立营地时才能装卸技能。') + '</p>' +
+      '</div>';
+    // 对照当前级与下一级的实际数值，尚未学习时先展示一级。
+    function skillNumbers(sk) {
+      const def = D.SKILLS[sk.id];
+      const parts = [];
+      const level = Math.max(sk.level, 1);
+      function stat(label, values, suffix, factor) {
+        if (!values) return;
+        const format = n => (factor ? Number((n * factor).toFixed(2)) : n) + suffix;
+        const value = values[level - 1];
+        let text = label + ' ' + format(value);
+        if (sk.level && level < sk.maxLevel && values[level] !== value) text += ' → ' + format(values[level]);
+        parts.push(text);
+      }
+      stat('伤害系数', def.coeff, '%', 100);
+      stat('恢复生命', def.healPct, '%', 100);
+      const labels = { counter_stance: '持续', tough: '减伤', veteran: '临时敏捷', bloodthirst: '吸血',
+        weapon_master: '每件装备加成', sword_saint: '敏捷加成' };
+      stat(labels[sk.id], def.values, sk.id === 'counter_stance' ? ' 回合' : ' 点');
+      if (def.critMultiplier) parts.push('暴击 ×' + def.critMultiplier);
+      if (def.cooldown) stat('冷却', def.cooldown, ' 回合');
+      else parts.push('常驻');
+      return parts.join(' · ');
+    }
+    function skillCard(sk, col) {
+        const starText = D.STAR_LABELS[sk.star] || (sk.star + '星');
+        const learnedText = sk.learned ? 'Lv.' + sk.level : '未学习';
+        let status = '';
+        if (sk.starLocked) status = '<p class="skill-note">需要 ' + esc(starText) + ' 解锁</p>';
+        let actions = '';
+        if (v.training) {
+          if (sk.canLearn) {
+            actions += '<button type="button" class="btn btn-small btn-primary" data-action="learn-skill" data-skill="' + sk.id + '">学习（1 技能点）</button>';
+          } else if (sk.canUpgrade) {
+            actions += '<button type="button" class="btn btn-small btn-primary" data-action="learn-skill" data-skill="' + sk.id + '">升级 Lv.' + (sk.level + 1) + '（1 技能点）</button>';
+          } else if (sk.learned && sk.level >= sk.maxLevel) {
+            actions += '<span class="skill-note">已满级</span>';
+          } else if (!sk.starLocked && !sk.learned) {
+            actions += '<span class="skill-note">' + (p.unspentSkill <= 0 ? '没有技能点' : '需要技能点') + '</span>';
+          }
+        } else if (!v.training) {
+          actions += '<span class="skill-note">' + (sk.starLocked ? '星级不足' : '只能在训练场学习/升级') + '</span>';
+        }
+        if (sk.learned) {
+          if (sk.equipped) {
+            actions += '<span class="skill-note">已装备</span>';
+          } else if (v.editable) {
+            actions += '<button type="button" class="btn btn-small btn-outline" data-action="skill-equip" data-skill="' + sk.id + '">装备</button>';
+          } else {
+            actions += '<span class="skill-note">需在城镇或营地装卸</span>';
+          }
+        }
+        return '<article class="skill-card' + (sk.starLocked ? ' is-locked' : '') + '">' +
+          '<div class="skill-card-head"><h4>' + esc(sk.name) + '</h4>' +
+            '<span class="skill-badge">' + learnedText + '</span></div>' +
+          '<p class="skill-stars">' + esc(starText) + ' · ' + esc(col.label) + '</p>' +
+          '<p class="skill-desc">' + esc(sk.description) + '</p>' +
+          '<p class="skill-meta">' + esc(skillNumbers(sk)) + '</p>' +
+          status +
+          '<div class="skill-actions">' + actions + '</div>' +
+        '</article>';
+    }
+    const starSet = {};
+    v.columns.forEach(function (col) {
+      col.skills.forEach(function (sk) { starSet[sk.star] = true; });
+    });
+    const stars = Object.keys(starSet).map(Number).sort(function (a, b) { return a - b; });
+    const grouped = {};
+    v.columns.forEach(function (col) {
+      grouped[col.key] = {};
+      stars.forEach(function (star) { grouped[col.key][star] = []; });
+      col.skills.forEach(function (sk) {
+        if (!grouped[col.key][sk.star]) grouped[col.key][sk.star] = [];
+        grouped[col.key][sk.star].push(sk);
+      });
+    });
+    let tree = '<div class="skill-tree-wrap"><div class="skill-tree" role="table" aria-label="技能树">';
+    tree += '<div class="skill-tree-corner" role="columnheader">星级</div>';
+    v.columns.forEach(function (col) {
+      tree += '<div class="skill-tree-colhead" role="columnheader"><h3>' + esc(col.label) + '</h3>' +
+        '<p>' + esc(col.hint) + '</p></div>';
+    });
+    stars.forEach(function (star) {
+      const starText = (D.STAR_LABELS[star] || (star + '星')).replace('冒险者', '');
+      tree += '<div class="skill-tree-star" role="rowheader">' + esc(starText) + '</div>';
+      v.columns.forEach(function (col) {
+        const list = grouped[col.key][star] || [];
+        tree += '<div class="skill-tree-cell' + (list.length ? '' : ' is-empty') + '" role="cell">' +
+          list.map(function (sk) { return skillCard(sk, col); }).join('') + '</div>';
+      });
+    });
+    tree += '</div></div>';
+    const body = '<div class="skill-head"><div class="skill-head-line"><strong>技能树</strong>' +
+        '<span data-level="' + p.level + '" data-star="' + v.star + '" data-points="' + v.unspentSkill + '" data-editable="' + v.editable + '">角色 Lv.' + p.level + ' · 技能点 ' + v.unspentSkill + ' · 当前 ' + esc(D.STAR_LABELS[v.star] || v.star) + '</span></div>' +
+        '<p class="modal-note">技能最高 Lv.5，学习或升级消耗 1 技能点。箭头右侧为下一级数值。战斗中每回合最多使用 1 个主动技能和 1 个道具。</p></div>' +
+      slotHtml +
+      tree;
+    return modalShell('技能与训练', body,
+      '<button type="button" class="btn btn-outline" data-action="close-modal">收起</button>', true);
+  }
+
   function renderModal() {
     if (!modal) {
       window.BookUI.dialog('', '');
@@ -1360,6 +1711,7 @@
     else if (modal.type === 'dungeon') html = renderDungeonModal();
     else if (modal.type === 'rename') html = renderRenameModal();
     else if (modal.type === 'dev') html = renderDevModal();
+    else if (modal.type === 'skills') html = renderSkillsModal();
     else if (modal.type === 'status' || modal.type === 'journal') {
       const status = modal.type === 'status';
       html = modalShell(status ? '角色状态' : '掷骰与旅程',
@@ -1382,6 +1734,21 @@
         incoming.player.gold + ' 金</p><p>导入后会替换当前自动记录，五个手动存档保持不变。</p>' +
         '<div class="modal-actions"><button type="button" class="btn btn-outline" data-action="close-modal">取消</button>' +
         '<button type="button" class="btn btn-primary" data-action="confirm-import">导入并继续</button></div>', '', false);
+    } else if (modal.type === 'yield') {
+      html = modalShell('结束这场对练吗？',
+        '<p class="modal-lead">认输后将回到训练场并恢复全部生命。本场没有奖励，已支付的 ' +
+        D.TRAINING.practiceCost + ' 金币不退还。</p>' +
+        '<div class="modal-actions"><button type="button" class="btn btn-outline" data-action="close-modal">继续对练</button>' +
+        '<button type="button" class="btn btn-primary" data-action="confirm-yield">确认认输</button></div>', '', false);
+    } else if (modal.type === 'reset') {
+      const skills = modal.skills;
+      const cost = skills ? D.TRAINING.skillResetCost : D.TRAINING.attrResetCost;
+      html = modalShell(skills ? '重置技能吗？' : '重置属性吗？',
+        '<p class="modal-lead">花费 ' + cost + ' 金币，' + (skills
+          ? '返还已投入的技能点，技能槽恢复为初始的「挥砍」Lv.1。'
+          : '返还已分配的属性点，重置力量、智力、敏捷和耐力。魅力和幸运保持不变。') + '</p>' +
+        '<div class="modal-actions"><button type="button" class="btn btn-outline" data-action="close-modal">取消</button>' +
+        '<button type="button" class="btn btn-primary" data-action="confirm-reset">确认洗点</button></div>', '', false);
     } else if (modal.type === 'overwrite' || modal.type === 'flee') {
       const flee = modal.type === 'flee';
       html = modalShell(flee ? '要撤回灰灯镇吗？' : '覆盖存档 NO.' + modal.slot + '？',
@@ -1427,13 +1794,14 @@
     $('character-panel').innerHTML = renderCharacterPanel();
     const story = $('story-panel');
     const previousTop = story.scrollTop;
-    const sameScene = story.dataset.screen === state.screen;
+    const phase = state.combat ? state.combat.phase : '';
+    const sameScene = story.dataset.screen === state.screen && story.dataset.phase === phase;
     if (!sameScene) {
       $('toast-root').textContent = '';
       forgeSelection = { first: '', second: '' };
     }
     story.dataset.screen = state.screen;
-    story.dataset.phase = state.combat ? state.combat.phase : '';
+    story.dataset.phase = phase;
     story.innerHTML = renderScene();
     window.AdventureTown.render(story);
     $('side-panel').innerHTML = renderSidePanel();
@@ -1443,7 +1811,8 @@
       story.scrollTop = sameScene ? previousTop : 0;
     } else {
       story.scrollTop = 0;
-      const actionRow = story.querySelector('.action-row');
+      // 训练与战斗有多组操作。仅为单组底部按钮自动滚动，避免跳过技能和状态。
+      const actionRow = ['training', 'combat'].includes(state.screen) ? null : story.querySelector('.action-row');
       if (actionRow) {
         const storyRect = story.getBoundingClientRect();
         const actionRect = actionRow.getBoundingClientRect();
@@ -1570,6 +1939,10 @@
       case 'jump-section': window.BookUI.jump(readInt(el.dataset.section)); break;
       case 'open-character': modal = { type: 'character' }; renderModal(); break;
       case 'open-dev': modal = { type: 'dev' }; renderModal(); break;
+      case 'open-skills':
+        modal = { type: 'skills', backTo: modal && modal.type === 'character' ? 'character' : null };
+        renderModal();
+        break;
       case 'close-modal': closeModal(); break;
       case 'go-title': goTitle(); break;
       case 'open-dungeon':
@@ -1578,6 +1951,30 @@
         break;
       case 'open-guild': perform(function () { return E.openGuild(state); }); break;
       case 'open-smith': perform(function () { return E.openSmith(state); }); break;
+      case 'open-training': perform(function () { return E.openTraining(state); }); break;
+      case 'train-practice': perform(function () { return E.startTrainingBattle(state); }); break;
+      case 'yield-training':
+        if (!state.combat || !state.combat.training) break;
+        modal = { type: 'yield' };
+        renderModal();
+        break;
+      case 'confirm-yield':
+        if (!modal || modal.type !== 'yield') break;
+        closeModal();
+        perform(function () { return E.yieldTraining(state); }, '对练结束，生命已回满。');
+        break;
+      case 'train-reset-skills':
+      case 'train-reset-attrs':
+        modal = { type: 'reset', skills: action === 'train-reset-skills' };
+        renderModal();
+        break;
+      case 'confirm-reset': {
+        if (!modal || modal.type !== 'reset' || state.screen !== 'training') break;
+        const reset = modal.skills ? E.resetSkills : E.resetAttributes;
+        closeModal();
+        perform(function () { return reset(state); }, function (res) { return res.message; });
+        break;
+      }
       case 'open-rename':
         modal = { type: 'rename', backTo: modal ? modal.type : null };
         renderModal();
@@ -1683,7 +2080,47 @@
         break;
       }
       case 'continue-result': perform(function () { return E.continueResult(state); }); break;
-      case 'attack': perform(function () { return E.attack(state); }); break;
+      case 'use-skill': {
+        const skillId = el.getAttribute('data-skill');
+        perform(function () { return E.useActiveSkill(state, skillId); }, function (res) { return res && res.message ? res.message : '技能已经使用。'; });
+        break;
+      }
+      case 'use-combat-item': {
+        const itemId = el.getAttribute('data-item');
+        perform(function () { return E.useCombatItem(state, itemId); }, function (res) { return res && res.message ? res.message : '道具已经使用。'; });
+        break;
+      }
+      case 'end-turn':
+        perform(function () { return E.endTurn(state); }, function (res) { return res && res.message ? res.message : '回合结束。'; });
+        break;
+      case 'learn-skill': {
+        const skillId = el.getAttribute('data-skill');
+        perform(function () { return E.learnSkill(state, skillId); }, function (res) { return res && res.message ? res.message : '技能已学习。'; });
+        break;
+      }
+      case 'skill-equip': {
+        const skillId = el.getAttribute('data-skill');
+        const view = E.getSkillView(state);
+        let found = null;
+        view.columns.forEach(function (col) {
+          col.skills.forEach(function (sk) { if (sk.id === skillId) found = sk; });
+        });
+        if (!found) { notify('没有这个技能。', 'bad'); break; }
+        if (!view.editable) { notify('只能在城镇安全区或中立营地整理技能槽。', 'bad'); break; }
+        const slots = found.type === 'active' ? view.active : view.passive;
+        const emptyIndex = slots.indexOf(null);
+        if (emptyIndex < 0) { notify('技能槽已满，请先卸下一个技能。', 'bad'); break; }
+        perform(function () { return E.setSkillSlot(state, found.type, emptyIndex, skillId); },
+          function (res) { return res && res.message ? res.message : '技能槽已更新。'; });
+        break;
+      }
+      case 'skill-unequip': {
+        const slotType = el.getAttribute('data-type');
+        const slotIndex = readInt(el.getAttribute('data-index'), 0);
+        perform(function () { return E.setSkillSlot(state, slotType, slotIndex, null); },
+          function (res) { return res && res.message ? res.message : '已卸下。'; });
+        break;
+      }
       case 'flee-combat':
         modal = { type: 'flee' };
         renderModal();
