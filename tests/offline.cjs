@@ -30,16 +30,20 @@ async function play(engine) {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const url = 'http://127.0.0.1:' + server.address().port + '/';
     const local = pathToFileURL(path.join(folder,'offline.html')).href;
-    for (const address of [url, local]) {
+    const source = pathToFileURL(path.join(folder, '..', 'index.html')).href;
+    for (const address of [url, local, source]) {
       const context = await browser.newContext({
         viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce'
       });
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      if (address === local) page.on('request', req => {
-        if (/^https?:/.test(req.url())) errors.push('External request ' + req.url());
-      });
+      if (address !== url) {
+        page.on('request', req => {
+          if (/^https?:/.test(req.url())) errors.push('External request ' + req.url());
+        });
+        page.on('requestfailed', req => errors.push('Local file failed ' + req.url()));
+      }
       page.setDefaultTimeout(10000);
       const tap = action => page.locator('[data-action="' + action + '"]:visible').first().tap();
       await page.goto(address);
@@ -64,7 +68,9 @@ async function play(engine) {
       await tap('explore-next');
       assert.notEqual(await screen(), 'explore');
       assert.deepEqual(errors, []);
-      console.log(engine.name(), address === url ? 'cached with origin shut down' : 'standalone offline file', 'OK');
+      const mode = address === url ? 'cached with origin shut down' :
+        address === local ? 'standalone offline file' : 'local index.html';
+      console.log(engine.name(), mode, 'OK');
       await context.close();
     }
   } finally {

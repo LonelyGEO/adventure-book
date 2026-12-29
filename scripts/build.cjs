@@ -29,7 +29,8 @@ const access = read('scripts/web-access.js').replace('__DIGEST__', hash(webKey))
 // A fresh checkout can also use its own generated code. Preserve an existing local verifier.
 const localPath = path.join(base, 'js', 'access.local.js');
 if (!fs.existsSync(localPath)) fs.writeFileSync(localPath, access, { flag: 'wx', mode: 0o600 });
-const html = read('index.html');
+// WebKit disallows loading manifests from file://. Only include one in the hosted build.
+const html = read('index.html').replace('<!-- web manifest -->', '<link rel="manifest" href="game.webmanifest">');
 const cssFiles = ['styles.css','mobile/shell.css','mobile/town.css','mobile/dungeon.css','mobile/modals.css'];
 const js = minify([read('js/data.js'), read('js/engine.js'), read('js/transfer.js'), access, read('mobile/shell.js'),
   read('mobile/town.js'), read('mobile/skills.js'), read('js/app.js')].join('\n;\n'), 'js');
